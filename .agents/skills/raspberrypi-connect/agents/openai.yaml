@@ -1,0 +1,3 @@
+interface:
+  display_name: "Raspberry Pi Connect"
+  short_description: "SSH into and troubleshoot the project Raspberry Pi 5"

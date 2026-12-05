@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080b0d" />
+    <meta
+      name="description"
+      content="Battle City LAN Edition - 为 Raspberry Pi 5 部署的网页版坦克大战"
+    />
+    <title>Battle City · LAN Edition</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23080b0d'/%3E%3Cpath fill='%23f2c94c' d='M3 4h2v12H3zm8 0h2v12h-2zM5 6h6v8H5zm2-4h2v5H7z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="ambient-grid" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <header class="masthead">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div>
+            <p class="eyebrow">RASPBERRY PI 5 / LAN EDITION</p>
+            <h1>BATTLE CITY</h1>
+          </div>
+        </div>
+        <div class="status-pill">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="connection-label">LOCAL LINK</span>
+        </div>
+      </header>
+
+      <main class="cabinet">
+        <section class="screen-frame" aria-label="坦克大战游戏画面">
+          <canvas
+            id="game"
+            width="256"
+            height="240"
+            role="img"
+            aria-label="Battle City 游戏画面。方向键移动，空格射击。"
+          >
+            当前浏览器不支持 Canvas。
+          </canvas>
+          <div class="screen-scanlines" aria-hidden="true"></div>
+          <div class="screen-glare" aria-hidden="true"></div>
+        </section>
+
+        <div class="touch-controls" aria-label="触屏控制器">
+          <div class="dpad">
+            <button class="touch-key up" data-action="up" aria-label="向上">▲</button>
+            <button class="touch-key left" data-action="left" aria-label="向左">◀</button>
+            <span class="dpad-center" aria-hidden="true"></span>
+            <button class="touch-key right" data-action="right" aria-label="向右">▶</button>
+            <button class="touch-key down" data-action="down" aria-label="向下">▼</button>
+          </div>
+          <div class="action-cluster">
+            <button class="round-key start-key" data-action="start" aria-label="开始或暂停">
+              START
+            </button>
+            <button class="round-key fire-key" data-action="fire" aria-label="发射">
+              FIRE
+            </button>
+          </div>
+        </div>
+
+        <div class="cabinet-toolbar">
+          <button id="sound-toggle" class="tool-button" type="button" aria-pressed="false">
+            SOUND ON
+          </button>
+          <button id="crt-toggle" class="tool-button" type="button" aria-pressed="true">
+            CRT ON
+          </button>
+          <button id="fullscreen-toggle" class="tool-button" type="button">
+            FULLSCREEN
+          </button>
+        </div>
+      </main>
+
+      <section class="field-manual" aria-label="操作说明">
+        <div class="manual-block">
+          <p class="manual-label">PLAYER 1</p>
+          <p><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动 <kbd>SPACE</kbd> 发射</p>
+        </div>
+        <div class="manual-block">
+          <p class="manual-label">PLAYER 2 · LOCAL</p>
+          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动 <kbd>F</kbd> 发射</p>
+        </div>
+        <div class="manual-block">
+          <p class="manual-label">SYSTEM</p>
+          <p><kbd>ENTER</kbd> 开始 <kbd>P</kbd>/<kbd>ESC</kbd> 暂停 <kbd>M</kbd> 静音</p>
+        </div>
+      </section>
+
+      <footer class="footer-line">
+        <p>35 个经典关卡 · 单人或同屏双人 · 守住基地，消灭每关 20 辆敌方坦克</p>
+        <p id="lan-address">通过局域网地址打开即可游玩</p>
+      </footer>
+    </div>
+
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>
