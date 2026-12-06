@@ -114,6 +114,7 @@ apps/battle-city-web/js/config.js (STAGE_ENEMIES) ─┤
 - SSH：仅公钥登录（`/etc/ssh/sshd_config.d/50-codex-key-only.conf`），公钥在 `/home/bob/.ssh/authorized_keys`。
 - Wi-Fi：NetworkManager profile `/etc/NetworkManager/system-connections/shb.nmconnection`（绑定 `wlan0`，`autoconnect=true`）。`wpa_supplicant.service` 已禁用，由 NetworkManager 自行拉起 `wpa_supplicant`。
 - Wi-Fi 看护：`rpi-wifi-fix.service` 开机检查 `wlan0`，未连接时执行 `nmcli connection up shb ifname wlan0`，最多重试 6 次；日志 `/boot/firmware/wifi-fix.log`。
+- 蓝牙音箱：`soundcore Motion 300`（`F4:2B:7D:2A:25:C9`）已配对并设为 `Trusted=true`；BlueZ 配置 `AutoEnable=true`、`ReconnectAttempts=7`。PipeWire 默认 sink 为 `bluez_output.F4_2B_7D_2A_25_C9.1`，重启后自动重连已验证。
 - 镜像由 Imager 写入，首次配置通过 `cmdline.txt` 的 `systemd.run=/boot/firmware/firstrun.sh` 完成；脚本执行完会删除自身并从 `cmdline.txt` 移除 `systemd.run`。
 
 首次启动曾出现“第一次能上网、重启后 Wi-Fi 消失”：`/etc/netplan` 只剩一个 0 字节的
