@@ -58,7 +58,7 @@ node tools/export_levels.mjs
 两个应用都带有 `deploy/install.sh`。在树莓派上执行 `./deploy/install.sh`（或在 Mac 上通过 `TARGET_ROOT` 指定目标）；脚本会把整个 monorepo rsync 到 `/home/bob/raspberrypi`。
 
 - `battle-city` 通过 IPv6 双栈套接字在 80 端口提供网页版（`server.py --host ::`），并使用 `CAP_NET_BIND_SERVICE`。
-- `battle-city-local` 通过 XDG autostart 在 Labwc 桌面会话中启动，并使用 SDL2 Wayland 全屏窗口；headless 环境回退到 framebuffer/KMS。
+- `battle-city-local` 通过桌面和应用菜单入口在 Labwc 会话中手动启动，不使用 XDG autostart；使用 SDL2 Wayland 全屏窗口，headless 环境回退到 framebuffer/KMS。
 
 ## 架构
 
@@ -87,7 +87,8 @@ Canvas 逻辑分辨率为 256x240；战场绘制在 `(24, 16)`。
 - `battle_city/config.py` — 与网页版常量对应，另含不依赖 Pygame 的敌人配置和辅助函数。两个 config 模块的数值需保持一致。
 - `battle_city/levels.py` — 读取 `data/levels.json`，把地图解析为 `bytearray` 网格，并提供地块/碰撞辅助函数。
 - `battle_city/game.py` — 纯 Python 规则与状态机。**不得 import Pygame**；测试会在没有 Pygame 的环境中导入它（`AudioLike`/`NullAudio` 协议让音频可选）。它是 `js/game.js` 的移植版本。
-- `battle_city/input.py` — 把 SDL 焦点键盘（headless 时为 Linux evdev）和最多两个支持热插拔的 SDL 手柄映射到与网页版相同的动作词汇和优先级语义；未映射手柄会回退到原始轴/hat。
+- `battle_city/input.py` — 把 SDL 焦点键盘（headless 时为 Linux evdev）、最多两个支持热插拔的 SDL 手柄，以及 SDL 触摸/鼠标事件映射到统一动作词汇和优先级语义；未映射手柄会回退到原始轴/hat。
+- `battle_city/touch_input.py` — 480x320 触摸手势状态机与暂停、退出、菜单点击区域。
 - `battle_city/linux_input.py` — headless framebuffer 模式下的 evdev 键盘读取与热插拔；Wayland 模式使用 SDL 的窗口焦点键盘。
 - `battle_city/framebuffer.py` — ILI9486 SPI 屏的 RGB565 framebuffer 直写后端。
 - `battle_city/render.py` — 所有 Pygame 绘制。208x208 的逻辑世界缩放到 312x312 绘制在 `(8, 4)`；HUD 位于 `(328, 4, 144, 312)`。
@@ -138,7 +139,7 @@ dtoverlay=piscreen,drm,rotate=0,speed=24000000
 - 不要运行 `driver/lcd/LCD-show/MHS35-show`：它是旧版 X11 脚本，会改写 `/boot/overlays` 和 `config.txt`，不适用于 Pi 5 + Trixie + Wayland。
 - `rotate=0` 是这台设备当前正确正立的方向；曾试过 `rotate=180`，实际画面上下颠倒。
 - 不要再设置 `fbcon=rotate`（已从 `cmdline.txt` 移除），否则会与硬件旋转叠加导致方向错误。
-- 触摸由 `ads7846` 提供，位于 `spi0.1`（输入设备名为 `ADS7846 Touchscreen`）；本地版游戏目前只使用键盘和手柄输入。
+- 触摸由 `ads7846` 提供，位于 `spi0.1`（输入设备名为 `ADS7846 Touchscreen`）。Labwc 全局配置把设备映射到 `SPI-1`、启用 `mouseEmulation`，并用 `1 0 0 0 -1 1` 校准矩阵修正纵向翻转；PCManFM 设置 `single_click=1`、`quick_exec=1`，触摸单击桌面图标会直接启动而不弹 Execute 对话框。桌面图标、应用菜单和本地版游戏都能触摸操作。游戏内支持拖动移动、轻点开火、HUD 暂停按钮和暂停页触摸退出。
 
 修改配置并重启后，用以下命令验证：
 

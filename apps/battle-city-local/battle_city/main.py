@@ -16,6 +16,14 @@ from .framebuffer import Framebuffer, FramebufferError
 from .game import CLEAR, GAME_OVER, PAUSE, PLAY, TITLE, Game, HighScoreStore, InputSnapshot
 from .input import InputController
 from .render import Renderer
+from .touch_input import (
+    EXIT_RECT,
+    FIELD_RECT,
+    ONE_PLAYER_RECT,
+    PAUSE_RECT,
+    TWO_PLAYERS_RECT,
+    contains,
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -116,6 +124,40 @@ def sync_ambient_audio(game: Game, audio: Audio) -> None:
     audio.set_ambient(engine, alarm)
 
 
+def handle_back_button(game: Game, snapshot: InputSnapshot) -> bool:
+    if not snapshot.was_pressed("back"):
+        return False
+    if game.mode == PAUSE:
+        return True
+    if game.mode == PLAY:
+        snapshot.pressed.add("pause")
+    return False
+
+
+def handle_touch_tap(game: Game, snapshot: InputSnapshot) -> bool:
+    position = snapshot.tap_position
+    if position is None:
+        return False
+    if game.mode == TITLE:
+        if contains(ONE_PLAYER_RECT, position):
+            game.menu_index = 0
+        elif contains(TWO_PLAYERS_RECT, position):
+            game.menu_index = 1
+        snapshot.pressed.add("confirm")
+    elif game.mode == PLAY:
+        if contains(PAUSE_RECT, position):
+            snapshot.pressed.add("pause")
+        elif contains(FIELD_RECT, position):
+            snapshot.pressed.add("p1_fire")
+    elif game.mode == PAUSE:
+        if contains(EXIT_RECT, position):
+            return True
+        snapshot.pressed.add("pause")
+    elif game.mode == GAME_OVER:
+        snapshot.pressed.add("confirm")
+    return False
+
+
 def render_screenshot(args: argparse.Namespace) -> int:
     pygame.init()
     pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -176,6 +218,12 @@ def run_game(args: argparse.Namespace) -> int:
         elapsed = clock.tick(60) / 1000.0
         accumulator = min(accumulator + elapsed, 0.1)
         snapshot = controls.snapshot()
+        if handle_touch_tap(game, snapshot):
+            running = False
+            break
+        if handle_back_button(game, snapshot):
+            running = False
+            break
         if snapshot.was_pressed("mute"):
             audio.toggle_mute()
         steps = 0

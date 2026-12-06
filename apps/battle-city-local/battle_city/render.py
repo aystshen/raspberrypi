@@ -26,6 +26,7 @@ from .config import (
     WINDOW_WIDTH,
 )
 from .game import CLEAR, GAME_OVER, INTRO, PAUSE, TITLE, Enemy, Game, Player
+from .touch_input import EXIT_RECT, PAUSE_RECT
 
 GLYPHS = {
     " ": ("00000", "00000", "00000", "00000", "00000", "00000", "00000"),
@@ -503,6 +504,17 @@ class Renderer:
         draw_text(self.screen, "STAGE", x, 78, MUTED, 1)
         draw_text(self.screen, game.stage_text(), x, 88, CREAM, 2)
         draw_flag(self.screen, self.hud_rect.right - 22, 10, game.stage)
+        pause_rect = pygame.Rect(*PAUSE_RECT)
+        draw_panel(self.screen, pause_rect, (24, 33, 36), BLUE)
+        draw_text(
+            self.screen,
+            "II",
+            pause_rect.centerx,
+            pause_rect.centery - 3,
+            CREAM,
+            2,
+            "center",
+        )
 
         remaining = max(0, 20 - game.killed)
         draw_text(self.screen, "ENEMY", x, 116, MUTED, 1)
@@ -534,8 +546,8 @@ class Renderer:
             if player.lives > 4:
                 draw_text(self.screen, f"+{player.lives - 4}", x + 70, base_y + 11, MUTED, 1)
 
-        draw_text(self.screen, "WASD/ARROWS", x, 270, MUTED, 1)
-        draw_text(self.screen, "SPACE=FIRE", x, 280, MUTED, 1)
+        draw_text(self.screen, "SWIPE=MOVE", x, 270, MUTED, 1)
+        draw_text(self.screen, "TAP=FIRE", x, 280, MUTED, 1)
 
     def render_title(self, game: Game) -> None:
         self.screen.fill(BLACK)
@@ -555,9 +567,9 @@ class Renderer:
             draw_text(self.screen, label, 238, 180 + index * 28, color, 2, "left")
         if (game.tick // 8) % 2 == 0:
             draw_text(self.screen, ">", 200, 180 + game.menu_index * 28, GOLD, 2)
-        draw_text(self.screen, "PRESS ENTER / GAMEPAD A", 240, 248, CREAM, 1, "center")
+        draw_text(self.screen, "TAP OR PRESS ENTER", 240, 248, CREAM, 1, "center")
         draw_text(self.screen, "480x320 / RASPBERRY PI 5", 240, 272, MUTED, 1, "center")
-        draw_text(self.screen, "UP/DOWN SELECT", 240, 292, MUTED, 1, "center")
+        draw_text(self.screen, "TAP MENU - SWIPE MOVE - TAP FIRE", 240, 292, MUTED, 1, "center")
 
     def render_intro(self, game: Game) -> None:
         progress = min(1.0, game.intro_ticks / 120)
@@ -580,7 +592,18 @@ class Renderer:
         self.screen.blit(self.overlay, (0, 0))
         if (game.tick // 30) % 2 == 0:
             draw_text(self.screen, "PAUSE", 240, 124, RED, 3, "center")
-        draw_text(self.screen, "P / ESC / GAMEPAD START", 240, 170, CREAM, 1, "center")
+        draw_text(self.screen, "TAP TO RESUME", 240, 174, CREAM, 1, "center")
+        exit_rect = pygame.Rect(*EXIT_RECT)
+        draw_panel(self.screen, exit_rect, (40, 19, 17), RED)
+        draw_text(
+            self.screen,
+            "EXIT",
+            exit_rect.centerx,
+            exit_rect.centery - 3,
+            CREAM,
+            2,
+            "center",
+        )
 
     def render_clear(self, game: Game) -> None:
         if game.clear_ticks < 18:
@@ -617,7 +640,7 @@ class Renderer:
             draw_text(self.screen, "GAME OVER", 240, 110, RED, 4, "center")
         draw_text(self.screen, f"HI-SCORE {game.high_score_text()}", 240, 170, CREAM, 1, "center")
         draw_text(self.screen, f"SCORE {game.score_text()}", 240, 188, MUTED, 1, "center")
-        draw_text(self.screen, "PRESS ENTER", 240, 238, CREAM, 1, "center")
+        draw_text(self.screen, "TAP / PRESS ENTER", 240, 238, CREAM, 1, "center")
 
 
 def spec_body(game: Game, index: int) -> tuple[int, int, int]:

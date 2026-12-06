@@ -5,8 +5,10 @@ from __future__ import annotations
 import pygame
 from pygame._sdl2 import controller as sdl_controller
 
+from .config import WINDOW_HEIGHT, WINDOW_WIDTH
 from .game import InputSnapshot
 from .linux_input import EvdevKeyboard
+from .touch_input import FIELD_RECT, TouchGesture, contains
 
 KEY_ACTIONS = {
     pygame.K_UP: ("p1_up", "menu_up"),
@@ -39,10 +41,8 @@ JOY_FIRE_BUTTONS = (
     pygame.CONTROLLER_BUTTON_RIGHTSHOULDER,
 )
 JOY_CONFIRM_BUTTONS = (pygame.CONTROLLER_BUTTON_A,)
-JOY_PAUSE_BUTTONS = (
-    pygame.CONTROLLER_BUTTON_START,
-    pygame.CONTROLLER_BUTTON_BACK,
-)
+JOY_PAUSE_BUTTONS = (pygame.CONTROLLER_BUTTON_START,)
+JOY_BACK_BUTTON = pygame.CONTROLLER_BUTTON_BACK
 JOY_DPAD_BUTTONS = {
     "left": pygame.CONTROLLER_BUTTON_DPAD_LEFT,
     "right": pygame.CONTROLLER_BUTTON_DPAD_RIGHT,
@@ -122,6 +122,10 @@ class InputController:
         self.next_order = 1
         self.quit_requested = False
         self._controller_count = -1
+        self.touch = TouchGesture()
+        self.tap_position: tuple[int, int] | None = None
+        self._touch_source: str | None = None
+        self._last_finger_ms = -1000
         self._refresh_controllers()
         self.keyboard = EvdevKeyboard() if use_evdev else None
 
@@ -205,14 +209,64 @@ class InputController:
         for button in JOY_PAUSE_BUTTONS:
             if controller.get_button(button):
                 actions.add("pause")
+        if controller.get_button(JOY_BACK_BUTTON):
+            actions.add("back")
         return actions
 
+    def _handle_touch_event(self, event: pygame.event.Event, now_ms: int) -> None:
+        timestamp = now_ms / 1000.0
+        if event.type == pygame.FINGERDOWN:
+            self._last_finger_ms = now_ms
+            if self.touch.active:
+                return
+            self._touch_source = "finger"
+            self.touch.down(
+                event.x * WINDOW_WIDTH,
+                event.y * WINDOW_HEIGHT,
+                timestamp,
+            )
+        elif event.type == pygame.FINGERMOTION:
+            self._last_finger_ms = now_ms
+            if self._touch_source == "finger":
+                self.touch.move(
+                    event.x * WINDOW_WIDTH,
+                    event.y * WINDOW_HEIGHT,
+                )
+        elif event.type == pygame.FINGERUP:
+            self._last_finger_ms = now_ms
+            if self._touch_source == "finger":
+                self.tap_position = self.touch.up(
+                    event.x * WINDOW_WIDTH,
+                    event.y * WINDOW_HEIGHT,
+                    timestamp,
+                )
+                self._touch_source = None
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if now_ms - self._last_finger_ms < 120 or self.touch.active:
+                return
+            self._touch_source = "mouse"
+            self.touch.down(event.pos[0], event.pos[1], timestamp)
+        elif event.type == pygame.MOUSEMOTION:
+            if self._touch_source == "mouse":
+                self.touch.move(event.pos[0], event.pos[1])
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            if self._touch_source == "mouse":
+                self.tap_position = self.touch.up(
+                    event.pos[0],
+                    event.pos[1],
+                    timestamp,
+                )
+                self._touch_source = None
+
     def snapshot(self) -> InputSnapshot:
+        self.tap_position = None
+        now_ms = pygame.time.get_ticks()
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.quit_requested = True
             elif event.type in (pygame.JOYDEVICEADDED, pygame.JOYDEVICEREMOVED):
                 self._controller_count = -1
+            self._handle_touch_event(event, now_ms)
         self._refresh_controllers()
 
         current: set[str] = self._collect_keyboard()
@@ -220,6 +274,10 @@ class InputController:
             if index < 2:
                 mode = self.axis_modes[index] if index < len(self.axis_modes) else "normalized"
                 current.update(self._collect_gamepad(controller, index, mode))
+        if self.touch.active and contains(FIELD_RECT, (round(self.touch.start_x), round(self.touch.start_y))):
+            direction = self.touch.direction()
+            if direction is not None:
+                current.add("p1_" + direction)
         if "quit" in current:
             self.quit_requested = True
 
@@ -231,4 +289,8 @@ class InputController:
         for action in tuple(self.held_orders):
             if action not in current:
                 del self.held_orders[action]
-        return InputSnapshot(held=dict(self.held_orders), pressed=pressed)
+        return InputSnapshot(
+            held=dict(self.held_orders),
+            pressed=pressed,
+            tap_position=self.tap_position,
+        )

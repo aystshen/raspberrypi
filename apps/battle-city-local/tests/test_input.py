@@ -175,6 +175,13 @@ class InputMappingTests(unittest.TestCase):
         )
         self.assertIn("pause", actions)
 
+    def test_back_has_dedicated_action(self):
+        actions = self.collect(
+            FakeController(buttons=(pygame.CONTROLLER_BUTTON_BACK,))
+        )
+        self.assertIn("back", actions)
+        self.assertNotIn("pause", actions)
+
     def test_triggers_fire(self):
         actions = self.collect(
             FakeController(

@@ -9,6 +9,7 @@ TARGET_DIR="$TARGET_ROOT/apps/battle-city-local"
 TARGET_HOME="${TARGET_HOME:-/home/bob}"
 AUTOSTART_DIR="$TARGET_HOME/.config/autostart"
 APPLICATIONS_DIR="$TARGET_HOME/.local/share/applications"
+DESKTOP_DIR="$TARGET_HOME/Desktop"
 
 if [[ "$MONOREPO_DIR" != "$TARGET_ROOT" ]]; then
   mkdir -p "$TARGET_ROOT/apps"
@@ -49,14 +50,46 @@ if [[ -f "/etc/systemd/system/battle-city-local.service" ]]; then
   sudo systemctl daemon-reload
 fi
 
-install -d "$AUTOSTART_DIR" "$APPLICATIONS_DIR"
+install -d "$APPLICATIONS_DIR" "$DESKTOP_DIR"
 for destination in \
-  "$AUTOSTART_DIR/battle-city-local.desktop" \
-  "$APPLICATIONS_DIR/battle-city-local.desktop"; do
+  "$APPLICATIONS_DIR/battle-city-local.desktop" \
+  "$DESKTOP_DIR/battle-city-local.desktop"; do
   sed "s#^Exec=.*#Exec=$TARGET_DIR/deploy/start_local.sh#" \
     "$TARGET_DIR/deploy/battle-city-local.desktop" > "$destination"
-  chmod 0644 "$destination"
 done
+chmod 0644 "$APPLICATIONS_DIR/battle-city-local.desktop"
+chmod 0755 "$DESKTOP_DIR/battle-city-local.desktop"
+rm -f "$AUTOSTART_DIR/battle-city-local.desktop"
+if command -v gio >/dev/null 2>&1; then
+  gio set "$DESKTOP_DIR/battle-city-local.desktop" metadata::trusted true 2>/dev/null || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database "$APPLICATIONS_DIR" 2>/dev/null || true
+fi
+python3 "$TARGET_DIR/deploy/configure_labwc_touch.py" \
+  "$TARGET_HOME/.config/labwc/rc.xml"
+PCMANFM_CONFIG="$TARGET_HOME/.config/pcmanfm/default/pcmanfm.conf"
+if [[ -f "$PCMANFM_CONFIG" ]]; then
+  if grep -q '^single_click=' "$PCMANFM_CONFIG"; then
+    sed -i 's/^single_click=.*/single_click=1/' "$PCMANFM_CONFIG"
+  else
+    sed -i '/^\[config\]/a single_click=1' "$PCMANFM_CONFIG"
+  fi
+  if grep -q '^quick_exec=' "$PCMANFM_CONFIG"; then
+    sed -i 's/^quick_exec=.*/quick_exec=1/' "$PCMANFM_CONFIG"
+  else
+    sed -i '/^\[config\]/a quick_exec=1' "$PCMANFM_CONFIG"
+  fi
+fi
+if command -v pgrep >/dev/null 2>&1 && pgrep -x labwc >/dev/null 2>&1; then
+  pkill -HUP -x labwc 2>/dev/null || true
+fi
+if command -v pgrep >/dev/null 2>&1 && pgrep -x pcmanfm >/dev/null 2>&1; then
+  env DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" \
+    pcmanfm --reconfigure 2>/dev/null || true
+fi
 
-echo "Installed Battle City desktop autostart."
-echo "Launch it from the desktop application menu, or log out and back in."
+echo "Installed the Battle City application-menu and desktop shortcuts."
+echo "Autostart is disabled."
+echo "Configured the ADS7846 touchscreen for the Labwc desktop."
+echo "Enabled single-click, no-prompt launching for the touchscreen desktop."

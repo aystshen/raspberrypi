@@ -1,7 +1,7 @@
 # Battle City Local · 480x320
 
 树莓派 5 桌面上的 3.5 英寸 480x320 原生窗口版坦克大战。使用 Pygame/SDL2
-Wayland 后端全屏运行，支持 D-pad、摇杆、键盘和手柄热插拔，不依赖浏览器或局域网。
+Wayland 后端全屏运行，支持触摸屏、D-pad、摇杆、键盘和手柄热插拔，不依赖浏览器或局域网。
 
 ## 画面布局
 
@@ -18,11 +18,31 @@ Wayland 后端全屏运行，支持 D-pad、摇杆、键盘和手柄热插拔，
 | 移动 | 方向键 | `WASD` |
 | 射击 | `Space` / `J` | `F` / `Shift` |
 | 开始/确认 | `Enter` / `Space` / 手柄 A | 手柄 A |
-| 暂停 | `P` / `Esc` / 手柄 Start | 同左 |
+| 暂停/继续 | `P` / `Esc` / 手柄 Start | 同左 |
 | 静音 | `M` | 同左 |
-| 退出 | `F10` | 同左 |
+| 退出 | `F10`；暂停时再按手柄 Back | 同左 |
 
 单人模式同时接受方向键和 `WASD`。手柄 1 控制玩家 1，手柄 2 控制玩家 2。
+
+触摸屏使用单手手势：
+
+- 战场内按住并拖动：按拖动方向移动，松手停止。
+- 战场内轻点：发射一发子弹。
+- HUD 上的 `II` 按钮：暂停或继续。
+- 标题页直接点 `1 PLAYER` 或 `2 PLAYERS` 开始。
+- 暂停页轻点任意位置恢复，点 `EXIT` 退出游戏。
+- 游戏结束页轻点重新开始。
+
+触摸通过 Labwc 的全局指针模拟工作，不只是游戏内支持。安装脚本会幂等更新
+`~/.config/labwc/rc.xml`，把 `ADS7846 Touchscreen` 映射到 `SPI-1`、启用
+`mouseEmulation`，并使用 `1 0 0 0 -1 1` 校准矩阵修正纵向翻转。桌面图标、
+应用菜单和普通窗口都可以用触摸点按。桌面同时启用 PCManFM 单击启动，因此
+轻点 `Battle City Local` 图标即可运行，不会弹出 Execute 确认框。修改配置后
+可用以下命令立即重载：
+
+```bash
+pkill -HUP -x labwc
+```
 
 ## 运行
 
@@ -35,8 +55,8 @@ cd /home/bob/raspberrypi/apps/battle-city-local
 ./deploy/start_local.sh
 ```
 
-在桌面应用菜单中可以搜索 `Battle City Local`。安装脚本会把启动项放到
-`~/.config/autostart/`，下次登录 Labwc 时自动全屏启动。
+安装脚本会在桌面和应用菜单中创建 `Battle City Local` 入口，并移除
+`~/.config/autostart/` 中的自启项。游戏只会在点击入口时启动。
 
 开发机或桌面不可用时，可以渲染一张 480x320 预览图：
 
@@ -83,7 +103,7 @@ cd /home/bob/raspberrypi/apps/battle-city-local
 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 grim /tmp/battle-desktop.png
 ```
 
-安装为开机自启：
+重新安装桌面/应用菜单入口与触摸配置（不会启用开机自启）：
 
 ```bash
 cd /home/bob/raspberrypi/apps/battle-city-local

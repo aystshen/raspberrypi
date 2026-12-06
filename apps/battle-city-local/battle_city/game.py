@@ -101,6 +101,7 @@ class HighScoreStore:
 class InputSnapshot:
     held: dict[str, int] = field(default_factory=dict)
     pressed: set[str] = field(default_factory=set)
+    tap_position: tuple[int, int] | None = None
 
     def is_held(self, action: str) -> bool:
         return action in self.held
