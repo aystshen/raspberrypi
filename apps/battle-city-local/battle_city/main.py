@@ -127,7 +127,7 @@ def sync_ambient_audio(game: Game, audio: Audio) -> None:
 def handle_back_button(game: Game, snapshot: InputSnapshot) -> bool:
     if not snapshot.was_pressed("back"):
         return False
-    if game.mode == PAUSE:
+    if game.mode in (TITLE, PAUSE):
         return True
     if game.mode == PLAY:
         snapshot.pressed.add("pause")

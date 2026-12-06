@@ -30,10 +30,9 @@ class BackButtonTests(unittest.TestCase):
         snapshot = InputSnapshot(pressed={"back"})
         self.assertTrue(handle_back_button(GameStub(PAUSE), snapshot))
 
-    def test_back_is_ignored_on_title(self):
+    def test_back_exits_on_title(self):
         snapshot = InputSnapshot(pressed={"back"})
-        self.assertFalse(handle_back_button(GameStub(TITLE), snapshot))
-        self.assertEqual({"back"}, snapshot.pressed)
+        self.assertTrue(handle_back_button(GameStub(TITLE), snapshot))
 
 
 @unittest.skipIf(handle_touch_tap is None, "Pygame is not installed")
