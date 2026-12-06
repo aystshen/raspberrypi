@@ -6,7 +6,9 @@ APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 MONOREPO_DIR="$(cd "$APP_DIR/../.." && pwd)"
 TARGET_ROOT="${TARGET_ROOT:-/home/bob/raspberrypi}"
 TARGET_DIR="$TARGET_ROOT/apps/battle-city-local"
-SERVICE_NAME="battle-city-local"
+TARGET_HOME="${TARGET_HOME:-/home/bob}"
+AUTOSTART_DIR="$TARGET_HOME/.config/autostart"
+APPLICATIONS_DIR="$TARGET_HOME/.local/share/applications"
 
 if [[ "$MONOREPO_DIR" != "$TARGET_ROOT" ]]; then
   mkdir -p "$TARGET_ROOT/apps"
@@ -40,7 +42,21 @@ if (( missing_packages )); then
 fi
 
 chmod +x "$TARGET_DIR/deploy/start_local.sh"
-sudo install -m 0644 "$TARGET_DIR/deploy/$SERVICE_NAME.service" "/etc/systemd/system/$SERVICE_NAME.service"
-sudo systemctl daemon-reload
-sudo systemctl enable --now "$SERVICE_NAME"
-sudo systemctl --no-pager --full status "$SERVICE_NAME"
+
+if [[ -f "/etc/systemd/system/battle-city-local.service" ]]; then
+  sudo systemctl disable --now battle-city-local.service 2>/dev/null || true
+  sudo rm -f /etc/systemd/system/battle-city-local.service
+  sudo systemctl daemon-reload
+fi
+
+install -d "$AUTOSTART_DIR" "$APPLICATIONS_DIR"
+for destination in \
+  "$AUTOSTART_DIR/battle-city-local.desktop" \
+  "$APPLICATIONS_DIR/battle-city-local.desktop"; do
+  sed "s#^Exec=.*#Exec=$TARGET_DIR/deploy/start_local.sh#" \
+    "$TARGET_DIR/deploy/battle-city-local.desktop" > "$destination"
+  chmod 0644 "$destination"
+done
+
+echo "Installed Battle City desktop autostart."
+echo "Launch it from the desktop application menu, or log out and back in."

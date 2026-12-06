@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Battle City Local
+Comment=Battle City for the Raspberry Pi 3.5-inch display
+Exec=/home/bob/raspberrypi/apps/battle-city-local/deploy/start_local.sh
+Terminal=false
+Categories=Game;
+StartupNotify=false
+X-GNOME-Autostart-enabled=true

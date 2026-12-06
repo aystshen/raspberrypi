@@ -49,18 +49,81 @@ JOY_DPAD_BUTTONS = {
     "up": pygame.CONTROLLER_BUTTON_DPAD_UP,
     "down": pygame.CONTROLLER_BUTTON_DPAD_DOWN,
 }
+JOY_AXIS_THRESHOLD = 0.42
+JOY_8BIT_CENTER = 128
+JOY_8BIT_RANGE = 127
+JOY_16BIT_RANGE = 32767
+
+
+def _controller_axis_mode(controller: sdl_controller.Controller) -> str:
+    try:
+        values = (
+            controller.get_axis(pygame.CONTROLLER_AXIS_LEFTX),
+            controller.get_axis(pygame.CONTROLLER_AXIS_LEFTY),
+            controller.get_axis(pygame.CONTROLLER_AXIS_RIGHTX),
+            controller.get_axis(pygame.CONTROLLER_AXIS_RIGHTY),
+        )
+    except pygame.error:
+        return "normalized"
+    if any(abs(value - JOY_8BIT_CENTER) <= 8 for value in values):
+        return "unsigned8"
+    return "normalized"
+
+
+def _normalize_axis(value: float, mode: str) -> float:
+    if mode == "unsigned8":
+        normalized = (float(value) - JOY_8BIT_CENTER) / JOY_8BIT_RANGE
+        return max(-1.0, min(1.0, normalized))
+    if abs(value) <= 1.0:
+        return float(value)
+    return max(-1.0, min(1.0, float(value) / JOY_16BIT_RANGE))
+
+
+def _raw_joystick_axes(
+    controller: sdl_controller.Controller,
+) -> tuple[float | None, float | None, tuple[int, int] | None]:
+    try:
+        joystick = controller.as_joystick()
+    except (AttributeError, pygame.error):
+        return None, None, None
+
+    try:
+        axes = joystick.get_numaxes()
+        x_axis = joystick.get_axis(0) if axes >= 1 else None
+        y_axis = joystick.get_axis(1) if axes >= 2 else None
+        hat = joystick.get_hat(0) if joystick.get_numhats() else None
+        return x_axis, y_axis, hat
+    except pygame.error:
+        return None, None, None
+
+
+def _direction_from_axes(x_axis: float, y_axis: float) -> str | None:
+    if max(abs(x_axis), abs(y_axis)) <= JOY_AXIS_THRESHOLD:
+        return None
+    if abs(x_axis) >= abs(y_axis):
+        return "left" if x_axis < 0 else "right"
+    return "up" if y_axis < 0 else "down"
+
+
+def _add_gamepad_direction(actions: set[str], prefix: str, direction: str) -> None:
+    actions.add(prefix + direction)
+    if direction == "up":
+        actions.add("menu_up")
+    elif direction == "down":
+        actions.add("menu_down")
 
 
 class InputController:
-    def __init__(self) -> None:
+    def __init__(self, use_evdev: bool = False) -> None:
         sdl_controller.init()
         self.controllers: list[sdl_controller.Controller] = []
+        self.axis_modes: list[str] = []
         self.held_orders: dict[str, int] = {}
         self.next_order = 1
         self.quit_requested = False
         self._controller_count = -1
         self._refresh_controllers()
-        self.keyboard = EvdevKeyboard()
+        self.keyboard = EvdevKeyboard() if use_evdev else None
 
     def _refresh_controllers(self) -> None:
         count = sdl_controller.get_count()
@@ -69,6 +132,7 @@ class InputController:
             return
         self._controller_count = count
         self.controllers = []
+        self.axis_modes = []
         for index in range(count):
             try:
                 controller = sdl_controller.Controller(index)
@@ -77,6 +141,7 @@ class InputController:
                 continue
             if controller.attached:
                 self.controllers.append(controller)
+                self.axis_modes.append(_controller_axis_mode(controller))
 
     def _collect_keyboard(self) -> set[str]:
         actions: set[str] = set()
@@ -84,31 +149,43 @@ class InputController:
         for key, mapped in KEY_ACTIONS.items():
             if keys[key]:
                 actions.update(mapped)
-        actions.update(self.keyboard.poll())
+        if self.keyboard is not None:
+            actions.update(self.keyboard.poll())
         return actions
 
-    def _collect_gamepad(self, controller: sdl_controller.Controller, player: int) -> set[str]:
+    def _collect_gamepad(
+        self,
+        controller: sdl_controller.Controller,
+        player: int,
+        axis_mode: str = "normalized",
+    ) -> set[str]:
         prefix = f"p{player + 1}_"
         actions: set[str] = set()
-        x_axis = controller.get_axis(pygame.CONTROLLER_AXIS_LEFTX)
-        y_axis = controller.get_axis(pygame.CONTROLLER_AXIS_LEFTY)
-        if x_axis < -0.42:
-            actions.add(prefix + "left")
-        elif x_axis > 0.42:
-            actions.add(prefix + "right")
-        if y_axis < -0.42:
-            actions.add(prefix + "up")
-            actions.add("menu_up")
-        elif y_axis > 0.42:
-            actions.add(prefix + "down")
-            actions.add("menu_down")
-        for direction, button in JOY_DPAD_BUTTONS.items():
-            if controller.get_button(button):
-                actions.add(prefix + direction)
-                if direction == "up":
-                    actions.add("menu_up")
-                elif direction == "down":
-                    actions.add("menu_down")
+        x_axis = _normalize_axis(
+            controller.get_axis(pygame.CONTROLLER_AXIS_LEFTX), axis_mode
+        )
+        y_axis = _normalize_axis(
+            controller.get_axis(pygame.CONTROLLER_AXIS_LEFTY), axis_mode
+        )
+        raw_x, raw_y, hat = _raw_joystick_axes(controller)
+        if abs(x_axis) <= JOY_AXIS_THRESHOLD and raw_x is not None:
+            x_axis = raw_x
+        if abs(y_axis) <= JOY_AXIS_THRESHOLD and raw_y is not None:
+            y_axis = raw_y
+        dpad_x = int(controller.get_button(JOY_DPAD_BUTTONS["right"])) - int(
+            controller.get_button(JOY_DPAD_BUTTONS["left"])
+        )
+        dpad_y = int(controller.get_button(JOY_DPAD_BUTTONS["down"])) - int(
+            controller.get_button(JOY_DPAD_BUTTONS["up"])
+        )
+        if hat is not None:
+            dpad_x += hat[0]
+            dpad_y -= hat[1]
+        direction = _direction_from_axes(dpad_x, dpad_y) or _direction_from_axes(
+            x_axis, y_axis
+        )
+        if direction is not None:
+            _add_gamepad_direction(actions, prefix, direction)
         for button in JOY_FIRE_BUTTONS:
             if controller.get_button(button):
                 actions.add(prefix + "fire")
@@ -141,7 +218,8 @@ class InputController:
         current: set[str] = self._collect_keyboard()
         for index, controller in enumerate(self.controllers):
             if index < 2:
-                current.update(self._collect_gamepad(controller, index))
+                mode = self.axis_modes[index] if index < len(self.axis_modes) else "normalized"
+                current.update(self._collect_gamepad(controller, index, mode))
         if "quit" in current:
             self.quit_requested = True
 

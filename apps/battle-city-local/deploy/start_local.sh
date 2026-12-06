@@ -5,6 +5,29 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$APP_DIR"
 wait_count=0
 
+if [[ -z "${XDG_RUNTIME_DIR:-}" && -d "/run/user/$(id -u)" ]]; then
+  export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+fi
+if [[ -z "${WAYLAND_DISPLAY:-}" && -S "${XDG_RUNTIME_DIR:-}/wayland-0" ]]; then
+  export WAYLAND_DISPLAY=wayland-0
+fi
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"${XDG_RUNTIME_DIR:-/tmp}/battle-city-local.lock"
+  if ! flock -n 9; then
+    echo "battle-city-local: already running" >&2
+    exit 0
+  fi
+fi
+if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+  export SDL_VIDEODRIVER=wayland
+  while true; do
+    /usr/bin/python3 -m battle_city.main --driver wayland "$@"
+    status=$?
+    (( status == 0 )) && exit 0
+    sleep 2
+  done
+fi
+
 if [[ -n "${BATTLE_CITY_LOCAL_DRIVER:-}" ]]; then
   export SDL_VIDEODRIVER="$BATTLE_CITY_LOCAL_DRIVER"
   exec /usr/bin/python3 -m battle_city.main "$@"

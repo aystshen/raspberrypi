@@ -8,7 +8,7 @@
 | 路径 | 项目 | 说明 |
 | --- | --- | --- |
 | `apps/battle-city-web/` | Battle City · LAN Edition | 浏览器版坦克大战，Python 静态服务器 |
-| `apps/battle-city-local/` | Battle City Local | 480x320 原生屏幕版，Pygame/SDL2 |
+| `apps/battle-city-local/` | Battle City Local | 480x320 桌面版，Pygame/SDL2 Wayland |
 
 ## 目录结构
 
@@ -71,16 +71,17 @@ python3 server.py --host 0.0.0.0 --port 8080
 
 ## Battle City Local
 
-树莓派 5 的 3.5 英寸 480x320 屏幕原生版，支持键盘和 USB/蓝牙手柄：
+树莓派 5 桌面上的 3.5 英寸 480x320 原生窗口版，使用 SDL2 Wayland，
+支持键盘和 USB/蓝牙手柄：
 
 ```bash
 cd apps/battle-city-local
-python3 -m battle_city.main
+./deploy/start_local.sh
 ```
 
 树莓派需要 `python3-pygame` 及 Mesa EGL 运行库（`libegl1`、`libegl-mesa0`、
-`libgles2`、`libgl1-mesa-dri`）。显示后端会自动选择 KMS/DRM 或 framebuffer；
-具体操作和屏幕排查见
+`libgles2`、`libgl1-mesa-dri`）。安装脚本会注册 Labwc 的 XDG 自启动项和应用菜单项；
+无桌面会话时仍保留 KMS/framebuffer 回退。具体操作和屏幕排查见
 [apps/battle-city-local/README.md](apps/battle-city-local/README.md)。
 
 ## 开发检查

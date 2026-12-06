@@ -22,7 +22,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Battle City native 480x320 edition")
     parser.add_argument("--windowed", action="store_true", help="run in a 480x320 window")
     parser.add_argument(
-        "--driver", choices=("kmsdrm", "fbcon", "dummy", "auto"), default="auto"
+        "--driver",
+        choices=("wayland", "x11", "kmsdrm", "fbcon", "dummy", "auto"),
+        default="auto",
     )
     parser.add_argument("--device", help="KMS device such as /dev/dri/card1")
     parser.add_argument("--framebuffer", type=Path, help="render directly to a framebuffer")
@@ -39,6 +41,8 @@ def resolve_framebuffer(args: argparse.Namespace) -> Path | None:
     if args.framebuffer:
         return args.framebuffer
     if args.driver != "auto":
+        return None
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
         return None
     for path in sorted(glob.glob("/dev/fb*")):
         name_path = Path("/sys/class/graphics") / Path(path).name / "name"
@@ -153,7 +157,7 @@ def run_game(args: argparse.Namespace) -> int:
     store = HighScoreStore(args.highscore)
     game = Game(audio=audio, high_score_store=store, start_stage=args.stage)
     renderer = Renderer(canvas)
-    controls = InputController()
+    controls = InputController(use_evdev=framebuffer is not None)
     clock = pygame.time.Clock()
     running = True
     accumulator = 0.0

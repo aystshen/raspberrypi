@@ -1,7 +1,7 @@
 # Battle City Local · 480x320
 
-树莓派 5 上直接显示在 3.5 英寸 480x320 屏幕上的原生版坦克大战。使用 Pygame/SDL2，
-支持 D-pad、摇杆、键盘和手柄热插拔，不依赖浏览器或局域网。
+树莓派 5 桌面上的 3.5 英寸 480x320 原生窗口版坦克大战。使用 Pygame/SDL2
+Wayland 后端全屏运行，支持 D-pad、摇杆、键盘和手柄热插拔，不依赖浏览器或局域网。
 
 ## 画面布局
 
@@ -24,16 +24,19 @@
 
 ## 运行
 
-树莓派需要安装 SDL2/Pygame 以及 KMS/EGL 运行库：
+桌面版通过 Labwc 的 Wayland 会话运行。树莓派需要 SDL2/Pygame 以及 Mesa 运行库：
 
 ```bash
 sudo apt-get install -y \
   python3-pygame libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
 cd /home/bob/raspberrypi/apps/battle-city-local
-python3 -m battle_city.main
+./deploy/start_local.sh
 ```
 
-开发机没有屏幕时，可以渲染一张 480x320 预览图：
+在桌面应用菜单中可以搜索 `Battle City Local`。安装脚本会把启动项放到
+`~/.config/autostart/`，下次登录 Labwc 时自动全屏启动。
+
+开发机或桌面不可用时，可以渲染一张 480x320 预览图：
 
 ```bash
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
@@ -44,8 +47,9 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 
 启动脚本会自动选择：
 
-- ILI9486 SPI 面板：检测到 `ili9486drmfb` 时直接写 `/dev/fb0`（RGB565）。
+- Wayland 桌面：检测到 `WAYLAND_DISPLAY` 时使用 SDL2 `wayland` 后端全屏窗口。
 - DRM/KMS：其他已连接的 HDMI、DSI 或 KMS 面板使用 `kmsdrm`。
+- ILI9486 headless 回退：没有 Wayland 时可直接写 `/dev/fb0`（RGB565）。
 - Framebuffer：检测到 `/dev/fb1` 或 `/dev/fb0` 时使用 `fbcon`。
 - 未检测到屏幕时保持等待，不会让服务反复崩溃。
 
@@ -65,17 +69,16 @@ dtoverlay=piscreen,drm,rotate=0,speed=24000000
 屏幕不亮。`piscreen` 的 `drm` 模式会匹配内核的 `waveshare,rpi-lcd-35` 驱动，
 Wayland 桌面和本应用都能直接使用这块屏。
 
-这块 SPI 屏通过 SDL KMSDRM/EGL 提交时会得到全黑平面，因此本地版对它使用
-framebuffer 直写。systemd 启动前会把 fbdev blank 清零，避免面板保持 powerdown。
-EGL/Mesa 运行库仍保留给其他 KMS 显示后端；缺少 `libegl1` 或 `libegl-mesa0`
-时 KMS 日志会报 `EGL not initialized`。
+桌面版在 Labwc 内使用 SDL2 Wayland 窗口。只有在没有桌面会话时，启动脚本才会
+回退到 `/dev/fb0` 直写，避免桌面 compositor 与直接 framebuffer 访问互相冲突。
+缺少 `libegl1` 或 `libegl-mesa0` 时，KMS 回退日志会报 `EGL not initialized`。
 
 常用命令：
 
 ```bash
-sudo systemctl status battle-city-local
-sudo journalctl -u battle-city-local -f
-sudo systemctl restart battle-city-local
+cd /home/bob/raspberrypi/apps/battle-city-local
+./deploy/start_local.sh
+WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 grim /tmp/battle-desktop.png
 ```
 
 安装为开机自启：
@@ -85,10 +88,10 @@ cd /home/bob/raspberrypi/apps/battle-city-local
 ./deploy/install.sh
 ```
 
-服务模式下按 `F10` 会正常退出，不再自动重启；程序异常退出时 systemd 会自动拉起。
-无屏幕接入时服务保持运行，并每 30 秒记录一次等待状态。键盘通过 Linux evdev
-读取，支持运行时热插拔；手柄使用 SDL 的语义化控制器映射，因此 A/B/X/Y、
-Start、Back 和 D-pad 不依赖设备原始按钮编号。
+按 `F10` 会正常退出桌面窗口；异常退出时启动脚本会自动重试。Wayland 模式键盘
+通过 SDL 获取窗口焦点事件，headless 模式通过 Linux evdev 读取。手柄使用 SDL
+的语义化控制器映射，因此 A/B/X/Y、Start、Back 和 D-pad 不依赖设备原始按钮编号；
+没有预设映射的手柄会回退到左摇杆原始轴和 hat。
 
 ## 测试
 

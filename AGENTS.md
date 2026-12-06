@@ -11,7 +11,7 @@
 | 应用 | 技术栈 | 运行时 |
 | --- | --- | --- |
 | `apps/battle-city-web/` | 原生 JS + Canvas，由 Python 标准库静态服务器托管 | 树莓派上只需 Python 3；测试/检查需要 Node.js 18+ |
-| `apps/battle-city-local/` | Python + Pygame/SDL2，原生 480x320 屏幕 | 树莓派上需要 Python 3 + `python3-pygame` |
+| `apps/battle-city-local/` | Python + Pygame/SDL2 Wayland，480x320 全屏 | 树莓派上需要 Python 3 + `python3-pygame` |
 
 ## 常用命令
 
@@ -31,7 +31,8 @@ npm run check      # 对每个 js/*.js 模块执行 node --check
 
 ```bash
 cd apps/battle-city-local
-python3 -m battle_city.main              # 或 ./run.py
+./deploy/start_local.sh                  # 桌面会话中全屏运行
+python3 -m battle_city.main              # 或 ./run.py（需在桌面会话内）
 python3 -m battle_city.main --windowed --stage 5
 python3 -m unittest discover -s tests -v # 纯逻辑测试，不需要 Pygame
 ```
@@ -54,10 +55,10 @@ node tools/export_levels.mjs
 
 ### 部署
 
-两个应用都带有 `deploy/install.sh` 和 systemd unit。在树莓派上执行 `./deploy/install.sh`（或在 Mac 上通过 `TARGET_ROOT` 指定目标）；脚本会把整个 monorepo rsync 到 `/home/bob/raspberrypi`，安装 unit 并启动服务。
+两个应用都带有 `deploy/install.sh`。在树莓派上执行 `./deploy/install.sh`（或在 Mac 上通过 `TARGET_ROOT` 指定目标）；脚本会把整个 monorepo rsync 到 `/home/bob/raspberrypi`。
 
 - `battle-city` 通过 IPv6 双栈套接字在 80 端口提供网页版（`server.py --host ::`），并使用 `CAP_NET_BIND_SERVICE`。
-- `battle-city-local` 由 `deploy/start_local.sh` 启动：ILI9486 SPI 面板直接写 `/dev/fb0`，其他显示使用 `kmsdrm`/`fbcon`。
+- `battle-city-local` 通过 XDG autostart 在 Labwc 桌面会话中启动，并使用 SDL2 Wayland 全屏窗口；headless 环境回退到 framebuffer/KMS。
 
 ## 架构
 
@@ -86,11 +87,11 @@ Canvas 逻辑分辨率为 256x240；战场绘制在 `(24, 16)`。
 - `battle_city/config.py` — 与网页版常量对应，另含不依赖 Pygame 的敌人配置和辅助函数。两个 config 模块的数值需保持一致。
 - `battle_city/levels.py` — 读取 `data/levels.json`，把地图解析为 `bytearray` 网格，并提供地块/碰撞辅助函数。
 - `battle_city/game.py` — 纯 Python 规则与状态机。**不得 import Pygame**；测试会在没有 Pygame 的环境中导入它（`AudioLike`/`NullAudio` 协议让音频可选）。它是 `js/game.js` 的移植版本。
-- `battle_city/input.py` — 把 Linux evdev 键盘和最多两个支持热插拔的 SDL 手柄映射到与网页版相同的动作词汇和优先级语义。
-- `battle_city/linux_input.py` — headless framebuffer 模式下的 evdev 键盘读取与热插拔。
+- `battle_city/input.py` — 把 SDL 焦点键盘（headless 时为 Linux evdev）和最多两个支持热插拔的 SDL 手柄映射到与网页版相同的动作词汇和优先级语义；未映射手柄会回退到原始轴/hat。
+- `battle_city/linux_input.py` — headless framebuffer 模式下的 evdev 键盘读取与热插拔；Wayland 模式使用 SDL 的窗口焦点键盘。
 - `battle_city/framebuffer.py` — ILI9486 SPI 屏的 RGB565 framebuffer 直写后端。
 - `battle_city/render.py` — 所有 Pygame 绘制。208x208 的逻辑世界缩放到 312x312 绘制在 `(8, 4)`；HUD 位于 `(328, 4, 144, 312)`。
-- `battle_city/main.py` — 参数解析、显示后端选择（ILI9486 framebuffer 直写 → KMS/fbcon）、固定步长循环、截图模式。
+- `battle_city/main.py` — 参数解析、显示后端选择（Wayland → KMS/fbcon → ILI9486 framebuffer）、固定步长循环、截图模式。
 - `battle_city/audio.py` — 用 `pygame.mixer` 合成音效，没有音频硬件时静默禁用。
 
 ### 关卡数据流
@@ -151,7 +152,7 @@ lsmod | grep -E 'ili9486|drm_mipi_dbi'
 
 期望结果：`480x320`、`ili9486drmfb`、`connected`/`enabled`、`fbcon_rotate=0`、`ili9486` 已加载。DRM 卡编号随启动顺序变化；当前 SPI 屏是 `card2-SPI-1`（HDMI 是 `card1`）。
 
-`apps/battle-city-local/deploy/start_local.sh` 会扫描 `/sys/class/drm/card*-*/status` 和 `/dev/fb*`，自动选择 `kmsdrm` 或 `fbcon`。修改前先备份 `/boot/firmware/config.txt`（现有备份为 `config.txt.bak-*`）。若画面上下颠倒或左右镜像，只调整 `dtoverlay=piscreen` 的 `rotate=` 后重启，不要改 `fbcon` 旋转。
+`apps/battle-city-local/deploy/start_local.sh` 在桌面会话中优先使用 Wayland；无 Wayland 时扫描 `/sys/class/drm/card*-*/status` 和 `/dev/fb*`，回退到 KMS/fbcon。修改前先备份 `/boot/firmware/config.txt`（现有备份为 `config.txt.bak-*`）。若画面上下颠倒或左右镜像，只调整 `dtoverlay=piscreen` 的 `rotate=` 后重启，不要改 `fbcon` 旋转。
 
 ## 约定与注意事项
 
