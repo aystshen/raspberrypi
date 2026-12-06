@@ -154,6 +154,7 @@ export class Game {
     this.mode = GameMode.TITLE;
     this.menuIndex = 0;
     this.highScore = readHighScore();
+    this.runHighScore = this.highScore;
     this.tick = 0;
     this.playerCount = 1;
     this.stage = this.startStage;
@@ -178,6 +179,7 @@ export class Game {
     this.introTicks = 0;
     this.clearTicks = 0;
     this.gameOverTicks = 0;
+    this.gameOverWaitTicks = 120;
     this.freezeTicks = 0;
     this.shovelTicks = 0;
     this.shovelCells = [];
@@ -188,6 +190,7 @@ export class Game {
 
   startGame(playerCount) {
     this.playerCount = playerCount;
+    this.runHighScore = this.highScore;
     this.score = 0;
     this.lives = [PLAYER_START_LIVES, PLAYER_START_LIVES];
     this.tiers = [0, 0];
@@ -198,6 +201,7 @@ export class Game {
 
   resetToTitle() {
     this.saveHighScore();
+    this.audio.play("title");
     this.mode = GameMode.TITLE;
     this.menuIndex = 0;
     this.stage = this.startStage;
@@ -358,6 +362,10 @@ export class Game {
   updateClear() {
     this.updateEffects();
     this.clearTicks += 1;
+    if (this.clearTicks >= 20 && this.clearTicks < 160 && (this.clearTicks - 20) % 7 === 0) {
+      this.audio.play("tallyTick");
+    }
+    if (this.clearTicks === 162) this.audio.play("tallyDone");
     if (this.clearTicks >= 180) {
       this.beginStage(this.stage + 1);
     }
@@ -367,7 +375,7 @@ export class Game {
     this.updateEffects();
     this.gameOverTicks += 1;
     const confirmed = CONFIRM_KEYS.some((code) => input.wasPressed(code));
-    if (confirmed || this.gameOverTicks >= 300) this.resetToTitle();
+    if (confirmed || this.gameOverTicks >= this.gameOverWaitTicks) this.resetToTitle();
   }
 
   updateTimers() {
@@ -710,11 +718,6 @@ export class Game {
   }
 
   firePlayerBullet(player) {
-    const activeCount = this.bullets.filter(
-      (bullet) => bullet.owner === "player" && bullet.ownerId === player.id,
-    ).length;
-    const limit = player.tier >= 2 ? 2 : 1;
-    if (activeCount >= limit) return;
     const speed = player.tier >= 1 ? FAST_BULLET_SPEED : BULLET_SPEED;
     this.addBullet(player, "player", player.id, speed, player.tier >= 3);
     this.audio.play("shoot");
@@ -763,7 +766,7 @@ export class Game {
     this.addExplosion(enemy.x - 8, enemy.y - 8, 32);
     if (source) this.addScorePopup(String(spec.score), enemy.x + 8, enemy.y);
     if (enemy.bonus && dropPowerup) this.spawnPowerup();
-    this.audio.play("explosion");
+    this.audio.play("entityKill");
   }
 
   destroyPlayer(player) {
@@ -780,7 +783,7 @@ export class Game {
     this.tiers[player.id] = 0;
     player.respawn = player.lives > 0 ? RESPAWN_TICKS : 0;
     this.addExplosion(player.x - 8, player.y - 8, 32);
-    this.audio.play("playerDeath");
+    this.audio.play("entityKill");
     this.checkPlayersLost();
   }
 
@@ -816,15 +819,17 @@ export class Game {
     this.mode = GameMode.GAME_OVER;
     this.ending = null;
     this.gameOverTicks = 0;
+    const newRecord = this.score > this.runHighScore;
     this.saveHighScore();
-    this.audio.play("gameOver");
+    this.gameOverWaitTicks = newRecord ? 480 : 120;
+    this.audio.play(newRecord ? "highScore" : "gameOver");
   }
 
   finishStage() {
     this.mode = GameMode.CLEAR;
     this.clearTicks = 0;
     this.saveHighScore();
-    this.audio.play("stageClear");
+    this.audio.play(this.stage >= STAGE_COUNT ? "victory" : "stageClear");
   }
 
   destroyBase() {
@@ -834,7 +839,7 @@ export class Game {
       if (this.cells[index] === TILE.BASE) this.cells[index] = TILE.BASE_DEAD;
     }
     this.addExplosion(this.base.x * 8 - 8, this.base.y * 8 - 8, 32);
-    this.audio.play("explosion");
+    this.audio.play("eagleHit");
     this.beginEnding("base", 100);
   }
 
@@ -878,6 +883,7 @@ export class Game {
       }
     }
     this.powerup = { x: position.x, y: position.y, type };
+    this.audio.play("powerupAppear");
   }
 
   powerupAreaClear(x, y) {
@@ -899,32 +905,27 @@ export class Game {
   collectPowerup(player, powerup) {
     this.addScore(POWERUP_POINTS);
     this.addScorePopup(String(POWERUP_POINTS), powerup.x + 8, powerup.y);
+    this.audio.play("powerup");
     if (powerup.type === "star") {
       if (player.tier < 3) {
         player.tier += 1;
         this.tiers[player.id] = player.tier;
-        this.audio.play("powerup");
       } else {
         this.addScore(1000);
-        this.audio.play("powerup");
       }
     } else if (powerup.type === "helmet") {
       player.shield = Math.max(player.shield, POWERUP_SHIELD_TICKS);
-      this.audio.play("powerup");
     } else if (powerup.type === "clock") {
       this.freezeTicks = FREEZE_TICKS;
-      this.audio.play("freeze");
     } else if (powerup.type === "shovel") {
       this.activateShovel();
-      this.audio.play("shovel");
     } else if (powerup.type === "grenade") {
       const targets = [...this.enemies];
       for (const enemy of targets) this.killEnemy(enemy, player, false);
-      this.audio.play("explosion");
     } else if (powerup.type === "tank") {
       player.lives += 1;
       this.lives[player.id] = player.lives;
-      this.audio.play("life");
+      this.audio.play(player.id === 0 ? "life1" : "life2");
     }
   }
 

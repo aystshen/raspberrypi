@@ -107,6 +107,15 @@ def present(canvas: pygame.Surface, screen: pygame.Surface) -> None:
     pygame.display.flip()
 
 
+def sync_ambient_audio(game: Game, audio: Audio) -> None:
+    playing = game.mode == PLAY
+    engine = playing and not game.ending and any(
+        player.active and player.moving for player in game.players
+    )
+    alarm = playing and bool(game.ending) and game.ending.get("reason") == "base"
+    audio.set_ambient(engine, alarm)
+
+
 def render_screenshot(args: argparse.Namespace) -> int:
     pygame.init()
     pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -180,6 +189,7 @@ def run_game(args: argparse.Namespace) -> int:
                 break
         if controls.quit_requested:
             running = False
+        sync_ambient_audio(game, audio)
         renderer.render(game)
         if framebuffer is not None:
             framebuffer.present(canvas)

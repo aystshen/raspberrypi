@@ -42,6 +42,10 @@ class TestInput {
     return this.pressed.has(code);
   }
 
+  isHeld(code) {
+    return this.down.has(code);
+  }
+
   direction(groups) {
     let result = null;
     groups.forEach((codes, direction) => {
@@ -55,9 +59,9 @@ class TestInput {
   }
 }
 
-function newGame() {
+function newGame(startStage = 1) {
   const audio = new SilentAudio();
-  const game = new Game(audio, { startStage: 1 });
+  const game = new Game(audio, { startStage });
   return { game, audio };
 }
 
@@ -127,12 +131,13 @@ test("a shell removes brick cells and stops at the wall", () => {
 });
 
 test("destroying the eagle ends the stage and schedules game over", () => {
-  const { game } = newGame();
+  const { game, audio } = newGame();
   game.startGame(1);
   game.destroyBase();
   assert.equal(game.baseAlive, false);
   assert.equal(game.ending.reason, "base");
   assert.equal(tileAt(game.cells, game.base.x, game.base.y), TILE.BASE_DEAD);
+  assert.ok(audio.played.includes("eagleHit"));
 });
 
 test("star upgrades the collecting player and surviving armor takes four hits", () => {
@@ -172,4 +177,85 @@ test("shovel converts the eagle wall to steel and restores it on expiry", () => 
   assert.equal(tileAt(game.cells, brick, brickRow), TILE.STEEL);
   game.restoreShovelWall();
   assert.equal(tileAt(game.cells, brick, brickRow), TILE.BRICK);
+});
+
+test("power-up spawn and collection use the original cue names", () => {
+  const { game, audio } = newGame();
+  game.startGame(1);
+  game.spawnPowerup();
+  assert.ok(audio.played.includes("powerupAppear"));
+  const player = game.players[0];
+  game.collectPowerup(player, { x: 48, y: 48, type: "tank" });
+  assert.ok(audio.played.includes("powerup"));
+  assert.ok(audio.played.includes("life1"));
+});
+
+test("stage 35 clear plays the victory melody", () => {
+  const { game, audio } = newGame(35);
+  game.startGame(1);
+  game.finishStage();
+  assert.equal(game.mode, GameMode.CLEAR);
+  assert.ok(audio.played.includes("victory"));
+  assert.ok(!audio.played.includes("stageClear"));
+});
+
+test("result screen plays tally ticks and the completion jingle", () => {
+  const { game, audio } = newGame();
+  game.startGame(1);
+  game.mode = GameMode.CLEAR;
+  game.clearTicks = 19;
+  game.updateClear();
+  assert.ok(audio.played.includes("tallyTick"));
+  game.clearTicks = 161;
+  game.updateClear();
+  assert.ok(audio.played.includes("tallyDone"));
+});
+
+test("a normal game over plays the game-over music and returns after two seconds", () => {
+  const { game, audio } = newGame();
+  game.startGame(1);
+  game.score = 500;
+  game.enterGameOver();
+  assert.equal(game.mode, GameMode.GAME_OVER);
+  assert.equal(game.gameOverWaitTicks, 120);
+  assert.ok(audio.played.includes("gameOver"));
+  assert.ok(!audio.played.includes("highScore"));
+  for (let tick = 0; tick < 119; tick += 1) game.update(new TestInput());
+  assert.equal(game.mode, GameMode.GAME_OVER);
+  game.update(new TestInput());
+  assert.equal(game.mode, GameMode.TITLE);
+  assert.ok(audio.played.includes("title"));
+});
+
+test("a new high score plays the high-score tribute and holds the result longer", () => {
+  const { game, audio } = newGame();
+  game.startGame(1);
+  game.score = 25000;
+  game.enterGameOver();
+  assert.equal(game.highScore, 25000);
+  assert.equal(game.gameOverWaitTicks, 480);
+  assert.ok(audio.played.includes("highScore"));
+  assert.ok(!audio.played.includes("gameOver"));
+  for (let tick = 0; tick < 479; tick += 1) game.update(new TestInput());
+  assert.equal(game.mode, GameMode.GAME_OVER);
+  game.update(new TestInput());
+  assert.equal(game.mode, GameMode.TITLE);
+});
+
+test("each fire key event spawns a shell even while earlier shells are active", () => {
+  const { game, audio } = newGame();
+  game.startGame(1);
+  const input = new TestInput();
+
+  for (let press = 1; press <= 5; press += 1) {
+    input.press("Space");
+    game.updatePlayers(input);
+    assert.equal(game.bullets.length, press);
+    input.endTick();
+    input.release("Space");
+  }
+  assert.equal(audio.played.filter((name) => name === "shoot").length, 5);
+
+  game.updatePlayers(input);
+  assert.equal(game.bullets.length, 5);
 });

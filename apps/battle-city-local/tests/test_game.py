@@ -24,6 +24,14 @@ from battle_city.game import (
 from battle_city.levels import parse_stage, set_tile, stage_enemies, stage_maps, tile_at
 
 
+class RecordingAudio:
+    def __init__(self) -> None:
+        self.played: list[str] = []
+
+    def play(self, name: str) -> None:
+        self.played.append(name)
+
+
 class GameTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -128,6 +136,85 @@ class GameTests(unittest.TestCase):
     def test_stage_number_wraps(self) -> None:
         self.assertEqual(1, stage_number(36))
         self.assertEqual(35, stage_number(0))
+
+    def test_original_sound_events_follow_powerup_and_eagle_actions(self) -> None:
+        audio = RecordingAudio()
+        game = Game(audio=audio, high_score_store=self.store, start_stage=1)
+        game.start_game(1)
+        game.spawn_powerup()
+        self.assertIn("powerupAppear", audio.played)
+        game.collect_powerup(game.players[0], Powerup(48, 48, "tank"))
+        self.assertIn("powerup", audio.played)
+        self.assertIn("life1", audio.played)
+        game.destroy_base()
+        self.assertIn("eagleHit", audio.played)
+
+    def test_stage_35_clear_plays_victory_melody(self) -> None:
+        audio = RecordingAudio()
+        game = Game(audio=audio, high_score_store=self.store, start_stage=35)
+        game.start_game(1)
+        game.finish_stage()
+        self.assertIn("victory", audio.played)
+        self.assertNotIn("stageClear", audio.played)
+
+    def test_result_screen_plays_tally_ticks_and_completion_jingle(self) -> None:
+        audio = RecordingAudio()
+        game = Game(audio=audio, high_score_store=self.store, start_stage=1)
+        game.start_game(1)
+        game.clear_ticks = 19
+        game.update_clear()
+        self.assertIn("tallyTick", audio.played)
+        game.clear_ticks = 161
+        game.update_clear()
+        self.assertIn("tallyDone", audio.played)
+
+    def test_normal_game_over_uses_game_over_music_and_short_wait(self) -> None:
+        audio = RecordingAudio()
+        game = Game(audio=audio, high_score_store=self.store, start_stage=1)
+        game.start_game(1)
+        game.score = 500
+        game.enter_game_over()
+        self.assertEqual("game_over", game.mode)
+        self.assertEqual(120, game.game_over_wait_ticks)
+        self.assertIn("gameOver", audio.played)
+        self.assertNotIn("highScore", audio.played)
+        for _ in range(120):
+            game.update(InputSnapshot())
+        self.assertEqual("title", game.mode)
+        self.assertIn("title", audio.played)
+
+    def test_new_high_score_uses_tribute_music_and_longer_wait(self) -> None:
+        audio = RecordingAudio()
+        game = Game(audio=audio, high_score_store=self.store, start_stage=1)
+        game.start_game(1)
+        game.score = 25000
+        game.enter_game_over()
+        self.assertEqual(25000, game.high_score)
+        self.assertEqual(480, game.game_over_wait_ticks)
+        self.assertIn("highScore", audio.played)
+        self.assertNotIn("gameOver", audio.played)
+        for _ in range(479):
+            game.update(InputSnapshot())
+        self.assertEqual("game_over", game.mode)
+        game.update(InputSnapshot())
+        self.assertEqual("title", game.mode)
+
+    def test_each_fire_key_event_spawns_a_shell_while_earlier_shells_are_active(self) -> None:
+        audio = RecordingAudio()
+        game = Game(audio=audio, high_score_store=self.store, start_stage=1)
+        game.start_game(1)
+
+        for press in range(1, 6):
+            pressed = InputSnapshot(
+                held={"p1_fire": 1},
+                pressed={"p1_fire"},
+            )
+            game.update_players(pressed)
+            self.assertEqual(press, len(game.bullets))
+            game.update_players(InputSnapshot())
+
+        self.assertEqual(5, audio.played.count("shoot"))
+        self.assertEqual(5, len(game.bullets))
 
 
 if __name__ == "__main__":

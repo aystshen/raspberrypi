@@ -49,6 +49,10 @@ class InputManager {
     return this.justPressed.has(code);
   }
 
+  isHeld(code) {
+    return this.held.has(code);
+  }
+
   direction(codeGroups) {
     let result = null;
     let latest = -1;
@@ -119,6 +123,13 @@ function toggleSound() {
   audio.setMuted(!audio.muted);
   writeBoolean(MUTE_KEY, audio.muted);
   updateSoundButton();
+}
+
+function syncAmbientAudio() {
+  const playing = game.mode === GameMode.PLAY;
+  const engine = playing && !game.ending && game.players.some((player) => player.active && player.moving);
+  const alarm = playing && game.ending?.reason === "base";
+  audio.setAmbient(engine, alarm);
 }
 
 function updateCrtButton() {
@@ -286,11 +297,14 @@ function frame(now) {
   let steps = 0;
   while (accumulator >= TICK_SECONDS && steps < 6) {
     game.update(input);
+    audio.tick();
+    syncAmbientAudio();
     input.endTick();
     accumulator -= TICK_SECONDS;
     steps += 1;
   }
   if (steps === 6) accumulator = 0;
+  syncAmbientAudio();
 
   context.imageSmoothingEnabled = false;
   context.globalAlpha = 1;

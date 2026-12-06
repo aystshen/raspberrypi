@@ -44,6 +44,7 @@ from .config import (
     RIGHT,
     SHOVEL_TICKS,
     SPAWN_SHIELD_TICKS,
+    STAGE_COUNT,
     STEEL,
     UP,
     WATER,
@@ -202,6 +203,7 @@ class Game:
         self.mode = TITLE
         self.menu_index = 0
         self.high_score = self.high_score_store.load()
+        self.run_high_score = self.high_score
         self.tick = 0
         self.player_count = 1
         self.stage = self.start_stage
@@ -226,6 +228,7 @@ class Game:
         self.intro_ticks = 0
         self.clear_ticks = 0
         self.game_over_ticks = 0
+        self.game_over_wait_ticks = 120
         self.freeze_ticks = 0
         self.shovel_ticks = 0
         self.shovel_cells: list[tuple[int, int, int]] = []
@@ -235,6 +238,7 @@ class Game:
 
     def start_game(self, player_count: int) -> None:
         self.player_count = player_count
+        self.run_high_score = self.high_score
         self.score = 0
         self.lives = [PLAYER_START_LIVES, PLAYER_START_LIVES]
         self.tiers = [0, 0]
@@ -244,6 +248,7 @@ class Game:
 
     def reset_to_title(self) -> None:
         self.save_high_score()
+        self.audio.play("title")
         self.mode = TITLE
         self.menu_index = 0
         self.stage = self.start_stage
@@ -383,13 +388,20 @@ class Game:
     def update_clear(self) -> None:
         self.update_effects()
         self.clear_ticks += 1
+        if 20 <= self.clear_ticks < 160 and (self.clear_ticks - 20) % 7 == 0:
+            self.audio.play("tallyTick")
+        if self.clear_ticks == 162:
+            self.audio.play("tallyDone")
         if self.clear_ticks >= 180:
             self.begin_stage(self.stage + 1)
 
     def update_game_over(self, input_state: InputSnapshot) -> None:
         self.update_effects()
         self.game_over_ticks += 1
-        if input_state.was_pressed("confirm") or self.game_over_ticks >= 300:
+        if (
+            input_state.was_pressed("confirm")
+            or self.game_over_ticks >= self.game_over_wait_ticks
+        ):
             self.reset_to_title()
 
     def update_timers(self) -> None:
@@ -702,14 +714,6 @@ class Game:
                     break
 
     def fire_player_bullet(self, player: Player) -> None:
-        active_count = sum(
-            1
-            for bullet in self.bullets
-            if bullet.owner == "player" and bullet.owner_id == player.id and not bullet.dead
-        )
-        limit = 2 if player.tier >= 2 else 1
-        if active_count >= limit:
-            return
         speed = FAST_BULLET_SPEED if player.tier >= 1 else BULLET_SPEED
         self.add_bullet(player, "player", player.id, speed, player.tier >= 3)
         self.audio.play("shoot")
@@ -772,7 +776,7 @@ class Game:
             self.add_score_popup(str(spec.score), enemy.x + 8, enemy.y)
         if enemy.bonus and drop_powerup:
             self.spawn_powerup()
-        self.audio.play("explosion")
+        self.audio.play("entityKill")
 
     def destroy_player(self, player: Player) -> None:
         if not player.active:
@@ -789,7 +793,7 @@ class Game:
         self.tiers[player.id] = 0
         player.respawn = RESPAWN_TICKS if player.lives > 0 else 0
         self.add_explosion(player.x - 8, player.y - 8, 32)
-        self.audio.play("playerDeath")
+        self.audio.play("entityKill")
         self.check_players_lost()
 
     def respawn_player(self, player: Player) -> None:
@@ -824,14 +828,16 @@ class Game:
         self.mode = GAME_OVER
         self.ending = None
         self.game_over_ticks = 0
+        new_record = self.score > self.run_high_score
         self.save_high_score()
-        self.audio.play("gameOver")
+        self.game_over_wait_ticks = 480 if new_record else 120
+        self.audio.play("highScore" if new_record else "gameOver")
 
     def finish_stage(self) -> None:
         self.mode = CLEAR
         self.clear_ticks = 0
         self.save_high_score()
-        self.audio.play("stageClear")
+        self.audio.play("victory" if self.stage >= STAGE_COUNT else "stageClear")
 
     def destroy_base(self) -> None:
         if not self.base_alive:
@@ -841,7 +847,7 @@ class Game:
             if tile == BASE:
                 self.cells[index] = BASE_DEAD
         self.add_explosion(self.base[0] * 8 - 8, self.base[1] * 8 - 8, 32)
-        self.audio.play("explosion")
+        self.audio.play("eagleHit")
         self.begin_ending("base", 100)
 
     def update_powerup(self) -> None:
@@ -885,6 +891,7 @@ class Game:
                 powerup_type = POWERUP_TYPES[index]
                 break
         self.powerup = Powerup(position[0], position[1], powerup_type)
+        self.audio.play("powerupAppear")
 
     def powerup_area_clear(self, x: float, y: float) -> bool:
         if rects_overlap(x, y, 16, 16, self.base[0] * 8, self.base[1] * 8, 16, 16):
@@ -898,31 +905,26 @@ class Game:
     def collect_powerup(self, player: Player, powerup: Powerup) -> None:
         self.add_score(POWERUP_POINTS)
         self.add_score_popup(str(POWERUP_POINTS), powerup.x + 8, powerup.y)
+        self.audio.play("powerup")
         if powerup.type == "star":
             if player.tier < 3:
                 player.tier += 1
                 self.tiers[player.id] = player.tier
-                self.audio.play("powerup")
             else:
                 self.add_score(1000)
-                self.audio.play("powerup")
         elif powerup.type == "helmet":
             player.shield = max(player.shield, POWERUP_SHIELD_TICKS)
-            self.audio.play("powerup")
         elif powerup.type == "clock":
             self.freeze_ticks = FREEZE_TICKS
-            self.audio.play("freeze")
         elif powerup.type == "shovel":
             self.activate_shovel()
-            self.audio.play("shovel")
         elif powerup.type == "grenade":
             for enemy in list(self.enemies):
                 self.kill_enemy(enemy, player, False)
-            self.audio.play("explosion")
         elif powerup.type == "tank":
             player.lives += 1
             self.lives[player.id] = player.lives
-            self.audio.play("life")
+            self.audio.play("life1" if player.id == 0 else "life2")
 
     def activate_shovel(self) -> None:
         if not self.base_alive:
