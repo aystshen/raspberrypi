@@ -13,6 +13,9 @@
 | `apps/battle-city-web/` | 原生 JS + Canvas，由 Python 标准库静态服务器托管 | 树莓派上只需 Python 3；测试/检查需要 Node.js 18+ |
 | `apps/battle-city-local/` | Python + Pygame/SDL2 Wayland，480x320 全屏 | 树莓派上需要 Python 3 + `python3-pygame` |
 
+`apps/desktop-gamepad/` 是独立的桌面辅助应用，把手柄映射为 Labwc 桌面的
+鼠标和键盘输入；不要把它与坦克大战自身的 SDL 手柄输入混用。
+
 ## 常用命令
 
 ### 网页版（`apps/battle-city-web`）
@@ -53,9 +56,23 @@ node tools/export_levels.mjs
 
 运行单个测试：`python3 -m unittest tests.test_game.GameTests.test_stage_number_wraps -v`（测试会 `import battle_city`，因此需在 `apps/battle-city-local` 下执行）。
 
+### 桌面手柄（`apps/desktop-gamepad`）
+
+```bash
+cd apps/desktop-gamepad
+./deploy/install.sh
+python3 -m unittest discover -s tests -v
+SDL_VIDEODRIVER=dummy python3 desktop_gamepad.py --dry-run
+```
+
+安装脚本把 `wlrctl`、`wtype` 下载到 `~/.local/lib/desktop-gamepad/bin`，
+并安装应用菜单项与 XDG 自启动项。服务通过 Wayland 的
+`wlr-virtual-pointer`/`virtual-keyboard` 协议工作，不需要 root 或
+`/dev/uinput`。检测到 `battle_city.main` 进程时自动暂停桌面映射。
+
 ### 部署
 
-两个应用都带有 `deploy/install.sh`。在树莓派上执行 `./deploy/install.sh`（或在 Mac 上通过 `TARGET_ROOT` 指定目标）；脚本会把整个 monorepo rsync 到 `/home/bob/raspberrypi`。
+各应用都带有 `deploy/install.sh`。在树莓派上执行 `./deploy/install.sh`（或在 Mac 上通过 `TARGET_ROOT` 指定目标）；脚本会把整个 monorepo rsync 到 `/home/bob/raspberrypi`。
 
 - `battle-city` 通过 IPv6 双栈套接字在 80 端口提供网页版（`server.py --host ::`），并使用 `CAP_NET_BIND_SERVICE`。
 - `battle-city-local` 通过桌面和应用菜单入口在 Labwc 会话中手动启动，不使用 XDG autostart；使用 SDL2 Wayland 全屏窗口，headless 环境回退到 framebuffer/KMS。
@@ -94,6 +111,12 @@ Canvas 逻辑分辨率为 256x240；战场绘制在 `(24, 16)`。
 - `battle_city/render.py` — 所有 Pygame 绘制。208x208 的逻辑世界缩放到 312x312 绘制在 `(8, 4)`；HUD 位于 `(328, 4, 144, 312)`。
 - `battle_city/main.py` — 参数解析、显示后端选择（Wayland → KMS/fbcon → ILI9486 framebuffer）、固定步长循环、截图模式。
 - `battle_city/audio.py` — 用 `pygame.mixer` 合成音效，没有音频硬件时静默禁用。
+
+### 桌面手柄
+
+- `desktop_gamepad.py` — 读取 SDL 手柄，映射为 Wayland 指针移动、左右键、滚轮和常用按键；`game.py` 的进程检测用于在坦克大战运行时暂停映射。
+- `deploy/install.sh` — 用户级安装 `wlrctl`/`wtype`、应用菜单项和自启动项，不修改系统包或 `/dev/uinput`。
+- 映射：左摇杆/D-pad 移动，A/B 左右键，X `Enter`，Y/Back `Esc`，Start 应用菜单，LB/RB 滚动。
 
 ### 关卡数据流
 
@@ -139,7 +162,7 @@ dtoverlay=piscreen,drm,rotate=0,speed=24000000
 - 不要运行 `driver/lcd/LCD-show/MHS35-show`：它是旧版 X11 脚本，会改写 `/boot/overlays` 和 `config.txt`，不适用于 Pi 5 + Trixie + Wayland。
 - `rotate=0` 是这台设备当前正确正立的方向；曾试过 `rotate=180`，实际画面上下颠倒。
 - 不要再设置 `fbcon=rotate`（已从 `cmdline.txt` 移除），否则会与硬件旋转叠加导致方向错误。
-- 触摸由 `ads7846` 提供，位于 `spi0.1`（输入设备名为 `ADS7846 Touchscreen`）。Labwc 全局配置把设备映射到 `SPI-1`、启用 `mouseEmulation`，并用 `1 0 0 0 -1 1` 校准矩阵修正纵向翻转；PCManFM 设置 `single_click=1`、`quick_exec=1`，触摸单击桌面图标会直接启动而不弹 Execute 对话框。桌面图标、应用菜单和本地版游戏都能触摸操作。游戏内支持拖动移动、轻点开火、HUD 暂停按钮和暂停页触摸退出。
+- 触摸由 `ads7846` 提供，位于 `spi0.1`（输入设备名为 `ADS7846 Touchscreen`）。Labwc 全局配置把设备映射到 `SPI-1`、启用 `mouseEmulation`，并用 `1 0 0 0 -1 1` 校准矩阵修正纵向翻转；PCManFM 设置 `single_click=1`、`quick_exec=1`，触摸单击桌面图标会直接启动而不弹 Execute 对话框。桌面图标、应用菜单和本地版游戏都能触摸操作。`apps/desktop-gamepad` 同时提供手柄桌面映射，并在游戏运行时自动暂停。游戏内支持拖动移动、轻点开火、HUD 暂停按钮和暂停页触摸退出。
 
 修改配置并重启后，用以下命令验证：
 

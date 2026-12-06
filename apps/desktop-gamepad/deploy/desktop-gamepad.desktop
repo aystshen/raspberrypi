@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Gamepad
+Comment=Use a gamepad as the desktop pointer
+Exec=/home/bob/raspberrypi/apps/desktop-gamepad/deploy/start_desktop_gamepad.sh
+Icon=input-gaming
+Terminal=false
+Categories=Utility;
+StartupNotify=false

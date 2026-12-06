@@ -9,6 +9,7 @@
 | --- | --- | --- |
 | `apps/battle-city-web/` | Battle City · LAN Edition | 浏览器版坦克大战，Python 静态服务器 |
 | `apps/battle-city-local/` | Battle City Local | 480x320 桌面版，Pygame/SDL2 Wayland |
+| `apps/desktop-gamepad/` | Desktop Gamepad | 用手柄操作 Labwc 桌面，坦克大战运行时自动暂停 |
 
 ## 目录结构
 
@@ -22,9 +23,14 @@
 │   │   ├── index.html
 │   │   ├── styles.css
 │   │   └── server.py
-│   └── battle-city-local/
+│   ├── battle-city-local/
 │       ├── battle_city/
 │       ├── data/
+│       ├── tests/
+│       ├── deploy/
+│       └── README.md
+│   └── desktop-gamepad/
+│       ├── desktop_gamepad.py
 │       ├── tests/
 │       ├── deploy/
 │       └── README.md
@@ -80,9 +86,23 @@ cd apps/battle-city-local
 ```
 
 树莓派需要 `python3-pygame` 及 Mesa EGL 运行库（`libegl1`、`libegl-mesa0`、
-`libgles2`、`libgl1-mesa-dri`）。安装脚本会注册 Labwc 的 XDG 自启动项和应用菜单项；
-无桌面会话时仍保留 KMS/framebuffer 回退。具体操作和屏幕排查见
+`libgles2`、`libgl1-mesa-dri`）。安装脚本会创建桌面和应用菜单入口，但不启用
+开机自启动；无桌面会话时仍保留 KMS/framebuffer 回退。具体操作和屏幕排查见
 [apps/battle-city-local/README.md](apps/battle-city-local/README.md)。
+
+## Desktop Gamepad
+
+把 USB/蓝牙手柄映射为 Labwc 桌面的指针、鼠标键、滚轮和应用菜单键：
+
+```bash
+cd apps/desktop-gamepad
+./deploy/install.sh
+```
+
+左摇杆/D-pad 移动指针，A/B 为左右键，X 为 `Enter`，Y/Back 为 `Esc`，
+Start 打开应用菜单，LB/RB 滚动。服务以当前用户运行，不需要 root 或
+`/dev/uinput`；检测到坦克大战运行时自动暂停映射。详见
+[apps/desktop-gamepad/README.md](apps/desktop-gamepad/README.md)。
 
 ## 开发检查
 
