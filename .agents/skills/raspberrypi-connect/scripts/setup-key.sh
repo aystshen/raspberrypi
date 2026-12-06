@@ -14,7 +14,7 @@ if [[ ! -f "$PI_SSH_KEY" ]]; then
 fi
 
 if [[ ! -f "${PI_SSH_KEY}.pub" ]]; then
-  echo "Public key is missing: ${PI_SSH_KEY}.pub" >&2
+  echo "公钥文件不存在: ${PI_SSH_KEY}.pub" >&2
   exit 1
 fi
 
@@ -27,7 +27,7 @@ ssh_opts=(
   -o PubkeyAuthentication=no
 )
 
-echo "Installing ${PI_SSH_KEY}.pub on ${target}"
+echo "正在把 ${PI_SSH_KEY}.pub 安装到 ${target}"
 ssh "${ssh_opts[@]}" "$target" \
   "umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys; chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys; grep -qxF '$public_key' ~/.ssh/authorized_keys || printf '%s\n' '$public_key' >> ~/.ssh/authorized_keys"
 
@@ -35,4 +35,4 @@ ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new \
   -o BatchMode=yes -o IdentitiesOnly=yes -i "$PI_SSH_KEY" \
   "$target" true
 
-echo "SSH key authentication is ready: $PI_SSH_KEY"
+echo "SSH 密钥认证已就绪: $PI_SSH_KEY"

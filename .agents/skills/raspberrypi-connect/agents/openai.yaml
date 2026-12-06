@@ -1,3 +1,3 @@
 interface:
-  display_name: "Raspberry Pi Connect"
-  short_description: "SSH into and troubleshoot the project Raspberry Pi 5"
+  display_name: "树莓派连接"
+  short_description: "通过 SSH 连接并排查项目树莓派 5"

@@ -8,19 +8,26 @@
 | 路径 | 项目 | 说明 |
 | --- | --- | --- |
 | `apps/battle-city-web/` | Battle City · LAN Edition | 浏览器版坦克大战，Python 静态服务器 |
+| `apps/battle-city-local/` | Battle City Local | 480x320 原生屏幕版，Pygame/SDL2 |
 
 ## 目录结构
 
 ```text
 .
 ├── apps/
-│   └── battle-city-web/
-│       ├── js/
+│   ├── battle-city-web/
+│   │   ├── js/
+│   │   ├── tests/
+│   │   ├── deploy/
+│   │   ├── index.html
+│   │   ├── styles.css
+│   │   └── server.py
+│   └── battle-city-local/
+│       ├── battle_city/
+│       ├── data/
 │       ├── tests/
 │       ├── deploy/
-│       ├── index.html
-│       ├── styles.css
-│       └── server.py
+│       └── README.md
 ├── .agents/
 ├── .gitignore
 └── README.md
@@ -45,6 +52,19 @@ python3 server.py --host 0.0.0.0 --port 8080
 玩法、操作、部署和故障排查见
 [apps/battle-city-web/README.md](apps/battle-city-web/README.md)。
 
+## Battle City Local
+
+树莓派 5 的 3.5 英寸 480x320 屏幕原生版，支持键盘和 USB/蓝牙手柄：
+
+```bash
+cd apps/battle-city-local
+python3 -m battle_city.main
+```
+
+树莓派需要 `python3-pygame`。显示后端会自动选择 KMS/DRM 或 framebuffer；
+具体操作和屏幕排查见
+[apps/battle-city-local/README.md](apps/battle-city-local/README.md)。
+
 ## 开发检查
 
 需要 Node.js 18 或更高版本：
@@ -55,4 +75,11 @@ npm run check
 npm test
 ```
 
-树莓派运行时只需要 Python 3，不需要 Node.js。
+本地版逻辑测试：
+
+```bash
+cd apps/battle-city-local
+python3 -m unittest discover -s tests -v
+```
+
+网页版在树莓派上只需要 Python 3；本地版额外需要 Pygame/SDL2。
