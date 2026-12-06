@@ -53,11 +53,17 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 `/boot/firmware/config.txt` 使用：
 
 ```ini
-dtoverlay=mhs35,drm,rotate=0,speed=24000000
+dtparam=spi=on
+dtoverlay=piscreen,drm,rotate=0,speed=24000000
 ```
 
 正常状态应看到 `card*-SPI-1 connected`、模式 `480x320`、framebuffer 名称
-`ili9486drmfb`；DRM 卡编号可能随启动顺序变化。
+`ili9486drmfb`、`lsmod` 中有 `ili9486` 和 `drm_mipi_dbi`；DRM 卡编号可能随启动顺序变化。
+
+不要使用 `driver/lcd/LCD-show` 里的 `mhs35` overlay：它是旧版 fbtft overlay，
+没有 `drm` 参数，写成 `dtoverlay=mhs35,drm,...` 会导致 overlay 加载失败、
+屏幕不亮。`piscreen` 的 `drm` 模式会匹配内核的 `waveshare,rpi-lcd-35` 驱动，
+Wayland 桌面和本应用都能直接使用这块屏。
 
 这块 SPI 屏通过 SDL KMSDRM/EGL 提交时会得到全黑平面，因此本地版对它使用
 framebuffer 直写。systemd 启动前会把 fbdev blank 清零，避免面板保持 powerdown。

@@ -103,6 +103,22 @@ apps/battle-city-web/js/config.js (STAGE_ENEMIES) ─┤
 
 不要手改 `data/levels.json`。应修改网页版源文件后重新导出。两个测试套件都会校验 35 关是否为 26x26 且每关 20 辆敌人。
 
+## 树莓派系统基线（2026-12）
+
+设备运行 Raspberry Pi OS **Desktop** 64-bit（Trixie，镜像 `2026-12-05-raspios-trixie-arm64`），不是 Lite：
+
+- 主机名 `raspberrypi`，用户 `bob`（`pi` 账户已禁用），时区 `Asia/Shanghai`，键盘 `us`。
+- 桌面：`graphical.target` + `lightdm` + `labwc`，`autologin-user=bob`、`autologin-session=rpd-labwc`。
+- VNC：`wayvnc.service` 监听 `5900`（PAM 认证）。用户密码很弱，远程桌面优先走 SSH 隧道，不要暴露到公网。
+- SSH：仅公钥登录（`/etc/ssh/sshd_config.d/50-codex-key-only.conf`），公钥在 `/home/bob/.ssh/authorized_keys`。
+- Wi-Fi：NetworkManager profile `/etc/NetworkManager/system-connections/shb.nmconnection`（绑定 `wlan0`，`autoconnect=true`）。`wpa_supplicant.service` 已禁用，由 NetworkManager 自行拉起 `wpa_supplicant`。
+- Wi-Fi 看护：`rpi-wifi-fix.service` 开机检查 `wlan0`，未连接时执行 `nmcli connection up shb ifname wlan0`，最多重试 6 次；日志 `/boot/firmware/wifi-fix.log`。
+- 镜像由 Imager 写入，首次配置通过 `cmdline.txt` 的 `systemd.run=/boot/firmware/firstrun.sh` 完成；脚本执行完会删除自身并从 `cmdline.txt` 移除 `systemd.run`。
+
+首次启动曾出现“第一次能上网、重启后 Wi-Fi 消失”：`/etc/netplan` 只剩一个 0 字节的
+`90-NM-*.yaml`，`/etc/NetworkManager/system-connections` 为空，`wlan0` 因此没有配置。
+排查 Wi-Fi 时先看这两个路径，不要只依赖 cloud-init 生成的 netplan。
+
 ## 树莓派 3.5 英寸屏幕（MHS / ILI9486）
 
 当前屏幕为 MHS-3.5inch Display，ILI9486 控制器，SPI 接口，480x320。画面方向完全由面板硬件旋转控制，控制台不做软件旋转。
@@ -110,26 +126,32 @@ apps/battle-city-web/js/config.js (STAGE_ENEMIES) ─┤
 `/boot/firmware/config.txt` 中的相关行：
 
 ```ini
-dtoverlay=mhs35,drm,rotate=0,speed=24000000
+dtparam=spi=on
+dtoverlay=piscreen,drm,rotate=0,speed=24000000
 ```
 
+- 必须用 `piscreen`，不要用 `driver/lcd` 自带的 `mhs35` overlay：`driver/lcd/LCD-show/usr/mhs35-overlay.dtb` 是旧版 fbtft overlay，只支持 `rotate/speed/fps/bgr/debug/txbuflen/swapxy`，没有 `drm` 参数；写成 `dtoverlay=mhs35,drm,...` 会在加载 overlay 时失败，屏幕不亮。
+- `piscreen` 的 `drm` 开关把 compatible 改成 `waveshare,rpi-lcd-35`，由内核 `ili9486` DRM 驱动接管（`lsmod` 可见 `ili9486`、`drm_mipi_dbi`）。只有 DRM 模式 Wayland 桌面才能输出到这块屏。
+- `piscreen` 还会把 GPIO22 当背光控制；MHS35 的背光常亮，该引脚没有实际影响。
+- 不要运行 `driver/lcd/LCD-show/MHS35-show`：它是旧版 X11 脚本，会改写 `/boot/overlays` 和 `config.txt`，不适用于 Pi 5 + Trixie + Wayland。
 - `rotate=0` 是这台设备当前正确正立的方向；曾试过 `rotate=180`，实际画面上下颠倒。
 - 不要再设置 `fbcon=rotate`（已从 `cmdline.txt` 移除），否则会与硬件旋转叠加导致方向错误。
-- 触摸由 `ads7846` 提供，位于 `spi0.1`；本地版游戏目前只使用键盘和手柄输入。
+- 触摸由 `ads7846` 提供，位于 `spi0.1`（输入设备名为 `ADS7846 Touchscreen`）；本地版游戏目前只使用键盘和手柄输入。
 
 修改配置并重启后，用以下命令验证：
 
 ```bash
-grep '^dtoverlay=mhs35' /boot/firmware/config.txt
+grep -E '^dtoverlay=piscreen' /boot/firmware/config.txt
 cat /sys/class/graphics/fbcon/rotate
-head -n1 /sys/class/drm/card1-SPI-1/modes
-cat /sys/class/drm/card1-SPI-1/status /sys/class/drm/card1-SPI-1/enabled
+head -n1 /sys/class/drm/card*-SPI-1/modes
+cat /sys/class/drm/card*-SPI-1/status /sys/class/drm/card*-SPI-1/enabled
 cat /sys/class/graphics/fb0/name /sys/class/graphics/fb0/virtual_size
+lsmod | grep -E 'ili9486|drm_mipi_dbi'
 ```
 
-期望结果：`480x320`、`ili9486drmfb`、`connected`/`enabled`、`fbcon_rotate=0`。DRM 连接器名称（如 `card1-SPI-1`）可能因板卡不同而变化。
+期望结果：`480x320`、`ili9486drmfb`、`connected`/`enabled`、`fbcon_rotate=0`、`ili9486` 已加载。DRM 卡编号随启动顺序变化；当前 SPI 屏是 `card2-SPI-1`（HDMI 是 `card1`）。
 
-`apps/battle-city-local/deploy/start_local.sh` 会扫描 `/sys/class/drm/card*-*/status` 和 `/dev/fb*`，自动选择 `kmsdrm` 或 `fbcon`。修改前先备份 `/boot/firmware/config.txt`；已有备份后缀为 `bak-mhs35-hw180-20261206-113527`、`bak-mhs35-hw0-20261206-113654`。若画面上下颠倒或左右镜像，只调整 `dtoverlay=mhs35` 的 `rotate=` 后重启，不要改 `fbcon` 旋转。
+`apps/battle-city-local/deploy/start_local.sh` 会扫描 `/sys/class/drm/card*-*/status` 和 `/dev/fb*`，自动选择 `kmsdrm` 或 `fbcon`。修改前先备份 `/boot/firmware/config.txt`（现有备份为 `config.txt.bak-*`）。若画面上下颠倒或左右镜像，只调整 `dtoverlay=piscreen` 的 `rotate=` 后重启，不要改 `fbcon` 旋转。
 
 ## 约定与注意事项
 
@@ -138,5 +160,5 @@ cat /sys/class/graphics/fb0/name /sys/class/graphics/fb0/virtual_size
 - Python 测试必须能在没有 Pygame 的环境运行；不要把模拟逻辑的依赖带进 `game.py`。
 - 最高分持久化方式不同：网页版用 `localStorage`（`battleCityLan.highScore`）；本地版写入 `$XDG_DATA_HOME/battle-city-local/highscore.json`，可用 `--highscore` 覆盖。
 - `deploy/install.sh` 会用 `--delete` rsync 整个 monorepo（排除 `.git`、`.agents`、`node_modules`、`__pycache__`、`.DS_Store`），这是有意为之。
-- 树莓派地址为 `raspberrypi.local`（最近一次 IP 为 `192.168.31.251`），用户 `bob`；`pi` 账户已禁用。树莓派相关命令应通过 SSH 执行，优先使用 `.agents/skills/raspberrypi-connect/scripts/connect.sh`（`--check`、`--print-host` 或 `-- '<远程命令>'`）。首次可运行 `setup-key.sh` 配置免密登录。切勿保存或提交账户密码。主机名解析失败时检查 Avahi 的 `use-ipv6=no` 和代理的 mDNS 绕过；重启后 Wi-Fi 消失时检查 `rpi-wifi-fix.service` 和 `/boot/firmware/wifi-fix.log`。不要仅因网络故障就重刷系统卡。
+- 树莓派地址为 `raspberrypi.local`（最近一次 IP 为 `192.168.31.251`），用户 `bob`；`pi` 账户已禁用。树莓派相关命令应通过 SSH 执行，优先使用 `.agents/skills/raspberrypi-connect/scripts/connect.sh`（`--check`、`--print-host` 或 `-- '<远程命令>'`）。首次可运行 `setup-key.sh` 配置免密登录。切勿保存或提交账户密码。主机名解析失败时检查 Avahi 的 `use-ipv6=no` 和代理的 mDNS 绕过；重启后 Wi-Fi 消失时依次检查 `rpi-wifi-fix.service`、`/boot/firmware/wifi-fix.log`、`/etc/NetworkManager/system-connections/` 和 `/etc/netplan/`。不要仅因网络故障就重刷系统卡。
 - Skill 的唯一源文件存放在 `.agents/skills/`；`.claude/skills/` 下是指向它们的相对软链接。新增 skill 时先在 `.agents/skills/<name>/` 创建，再在 `.claude/skills/` 建立同名软链接（`ln -s ../../.agents/skills/<name> .claude/skills/<name>`），不要复制内容。

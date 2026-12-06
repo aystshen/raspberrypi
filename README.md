@@ -28,10 +28,27 @@
 │       ├── tests/
 │       ├── deploy/
 │       └── README.md
+├── driver/
+│   └── lcd/              # MHS-3.5inch Display 厂商驱动与说明
 ├── .agents/
 ├── .gitignore
 └── README.md
 ```
+
+## 树莓派设备
+
+当前树莓派 5 运行 Raspberry Pi OS **Desktop** 64-bit（Trixie），桌面为
+`lightdm` + `labwc`，`bob` 自动登录：
+
+- 主机名 `raspberrypi`，Wi-Fi `shb`，SSH 仅公钥登录。
+- VNC 监听 `5900`；远程桌面优先通过 SSH 隧道访问。
+- 3.5 英寸 MHS/ILI9486 屏使用 `dtoverlay=piscreen,drm,rotate=0,speed=24000000`，
+  提供 480x320 的 `ili9486drmfb`。
+- Wi-Fi 配置持久化在 NetworkManager profile 中，`rpi-wifi-fix.service`
+  负责开机自检与重连。
+
+连接方式、日志位置和故障排查见
+[.agents/skills/raspberrypi-connect/SKILL.md](.agents/skills/raspberrypi-connect/SKILL.md)。
 
 ## Battle City Web
 
