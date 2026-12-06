@@ -55,6 +55,14 @@ JOY_8BIT_RANGE = 127
 JOY_16BIT_RANGE = 32767
 
 
+def _controller_attached(controller: sdl_controller.Controller) -> bool:
+    attached = getattr(controller, "attached", True)
+    try:
+        return bool(attached() if callable(attached) else attached)
+    except pygame.error:
+        return False
+
+
 def _controller_axis_mode(controller: sdl_controller.Controller) -> str:
     try:
         values = (
@@ -131,7 +139,9 @@ class InputController:
 
     def _refresh_controllers(self) -> None:
         count = sdl_controller.get_count()
-        attached = all(controller.attached for controller in self.controllers)
+        attached = all(
+            _controller_attached(controller) for controller in self.controllers
+        )
         if count == self._controller_count and attached:
             return
         self._controller_count = count
@@ -143,7 +153,7 @@ class InputController:
                 controller.init()
             except pygame.error:
                 continue
-            if controller.attached:
+            if _controller_attached(controller):
                 self.controllers.append(controller)
                 self.axis_modes.append(_controller_axis_mode(controller))
 

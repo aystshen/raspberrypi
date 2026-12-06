@@ -4,6 +4,7 @@ from pathlib import Path
 
 from desktop_gamepad import (
     button_action,
+    controller_attached,
     detect_axis_mode,
     game_is_running,
     movement_vector,
@@ -12,6 +13,18 @@ from desktop_gamepad import (
 
 
 class MappingTests(unittest.TestCase):
+    def test_controller_attached_supports_method_api(self):
+        class Controller:
+            def __init__(self, attached):
+                self._attached = attached
+
+            def attached(self):
+                return self._attached
+
+        self.assertFalse(controller_attached(None))
+        self.assertTrue(controller_attached(Controller(True)))
+        self.assertFalse(controller_attached(Controller(False)))
+
     def test_unsigned_eight_bit_axis_uses_128_as_center(self):
         self.assertEqual("unsigned8", detect_axis_mode((128, 128, 128, 128)))
         self.assertEqual(0.0, normalize_axis(128, "unsigned8"))

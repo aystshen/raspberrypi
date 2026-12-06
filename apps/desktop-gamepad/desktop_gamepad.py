@@ -77,6 +77,16 @@ def button_action(name: str) -> tuple[str, ...] | None:
     return BUTTON_ACTIONS.get(name)
 
 
+def controller_attached(controller: object | None) -> bool:
+    if controller is None:
+        return False
+    attached = getattr(controller, "attached", True)
+    try:
+        return bool(attached() if callable(attached) else attached)
+    except Exception:
+        return False
+
+
 def game_is_running(proc_root: Path = Path("/proc")) -> bool:
     try:
         processes = list(proc_root.iterdir())
@@ -170,7 +180,7 @@ class ControllerReader:
 
     def refresh(self) -> None:
         count = self.sdl_controller.get_count()
-        attached = self.controller is not None and self.controller.attached
+        attached = controller_attached(self.controller)
         if count == self.count and attached:
             return
         self.count = count
@@ -182,7 +192,7 @@ class ControllerReader:
             controller.init()
         except self.pygame.error:
             return
-        if not controller.attached:
+        if not controller_attached(controller):
             return
         self.controller = controller
         axes = (

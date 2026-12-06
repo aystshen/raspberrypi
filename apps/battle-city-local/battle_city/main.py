@@ -158,6 +158,13 @@ def handle_touch_tap(game: Game, snapshot: InputSnapshot) -> bool:
     return False
 
 
+def merge_pending_presses(
+    pending: set[str], snapshot: InputSnapshot
+) -> InputSnapshot:
+    pending.update(snapshot.pressed)
+    return InputSnapshot(held=dict(snapshot.held), pressed=set(pending))
+
+
 def render_screenshot(args: argparse.Namespace) -> int:
     pygame.init()
     pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -213,24 +220,27 @@ def run_game(args: argparse.Namespace) -> int:
     running = True
     accumulator = 0.0
     tick_seconds = 1.0 / TICK_RATE
+    pending_presses: set[str] = set()
 
     while running:
         elapsed = clock.tick(60) / 1000.0
         accumulator = min(accumulator + elapsed, 0.1)
-        snapshot = controls.snapshot()
-        if handle_touch_tap(game, snapshot):
+        raw_snapshot = controls.snapshot()
+        if handle_touch_tap(game, raw_snapshot):
             running = False
             break
-        if handle_back_button(game, snapshot):
+        if handle_back_button(game, raw_snapshot):
             running = False
             break
-        if snapshot.was_pressed("mute"):
+        if raw_snapshot.was_pressed("mute"):
             audio.toggle_mute()
+        snapshot = merge_pending_presses(pending_presses, raw_snapshot)
         steps = 0
         while accumulator >= tick_seconds and steps < 6:
             game.update(snapshot)
             accumulator -= tick_seconds
             steps += 1
+            pending_presses.clear()
             snapshot = InputSnapshot(held=dict(snapshot.held))
             if controls.quit_requested:
                 running = False

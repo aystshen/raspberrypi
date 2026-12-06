@@ -5,6 +5,7 @@ try:
 
     from battle_city.input import (
         InputController,
+        _controller_attached,
         _controller_axis_mode,
         _normalize_axis,
     )
@@ -101,6 +102,17 @@ class InputMappingTests(unittest.TestCase):
         self.assertFalse(any(action.startswith("p1_") for action in neutral))
         self.assertIn("p1_left", left)
         self.assertIn("p1_up", up)
+
+    def test_controller_attached_supports_method_api(self):
+        class Controller:
+            def __init__(self, attached):
+                self._attached = attached
+
+            def attached(self):
+                return self._attached
+
+        self.assertTrue(_controller_attached(Controller(True)))
+        self.assertFalse(_controller_attached(Controller(False)))
 
     def test_axis_mode_detects_eight_bit_controller(self):
         eight_bit = FakeController(

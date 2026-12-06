@@ -6,11 +6,16 @@ try:
     import pygame  # noqa: F401
 
     from battle_city.game import GAME_OVER, InputSnapshot, PAUSE, PLAY, TITLE
-    from battle_city.main import handle_back_button, handle_touch_tap
+    from battle_city.main import (
+        handle_back_button,
+        handle_touch_tap,
+        merge_pending_presses,
+    )
     from battle_city.touch_input import EXIT_RECT, FIELD_RECT, PAUSE_RECT
 except ImportError:
     handle_back_button = None
     handle_touch_tap = None
+    merge_pending_presses = None
 
 
 class GameStub:
@@ -77,6 +82,23 @@ class TouchTapTests(unittest.TestCase):
         snapshot = InputSnapshot(tap_position=(240, 238))
         self.assertFalse(handle_touch_tap(GameStub(GAME_OVER), snapshot))
         self.assertIn("confirm", snapshot.pressed)
+
+
+@unittest.skipIf(merge_pending_presses is None, "Pygame is not installed")
+class PendingPressTests(unittest.TestCase):
+    def test_press_survives_until_a_game_step_consumes_it(self):
+        pending = set()
+        first = merge_pending_presses(
+            pending, InputSnapshot(held={"p1_fire": 1}, pressed={"p1_fire"})
+        )
+        self.assertIn("p1_fire", first.pressed)
+
+        second = merge_pending_presses(pending, InputSnapshot(held={"p1_fire": 1}))
+        self.assertIn("p1_fire", second.pressed)
+
+        pending.clear()
+        third = merge_pending_presses(pending, InputSnapshot(held={"p1_fire": 1}))
+        self.assertNotIn("p1_fire", third.pressed)
 
 
 if __name__ == "__main__":
