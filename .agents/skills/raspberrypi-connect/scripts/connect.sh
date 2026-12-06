@@ -7,12 +7,12 @@ DEFAULT_HOSTS=(raspberrypi.local 192.168.31.251)
 
 usage() {
   cat <<'EOF'
-Usage: connect.sh [--check | --print-host] [--] [remote command...]
+用法: connect.sh [--check | --print-host] [--] [远程命令...]
 
-With no arguments, opens an interactive SSH session.
-Use --check to verify reachability without prompting for a password.
-Use --print-host to print the resolved host only.
-Set PI_HOST, PI_USER, or PI_SSH_KEY to override the defaults.
+不带参数时打开交互式 SSH 会话。
+使用 --check 验证可达性，不会提示输入密码。
+使用 --print-host 仅打印解析出的主机地址。
+可通过 PI_HOST、PI_USER 或 PI_SSH_KEY 覆盖默认值。
 EOF
 }
 
@@ -58,12 +58,12 @@ done
 
 if [[ -z "$host" ]]; then
   cat >&2 <<EOF
-Raspberry Pi is not reachable on SSH.
+无法通过 SSH 连接到树莓派。
 
-Tried: ${hosts[*]}
+已尝试: ${hosts[*]}
 
-Check that the Pi is powered and connected to Wi-Fi. If its DHCP address
-changed, set PI_HOST to the new address, for example:
+请确认树莓派已通电并连接 Wi-Fi。如果 DHCP 地址已变化，
+请把 PI_HOST 设为新地址，例如：
 
   PI_HOST=192.168.31.42 $0 --check
 EOF
@@ -83,12 +83,12 @@ ssh_opts=(
 )
 
 if [[ "$mode" == "check" ]]; then
-  echo "SSH port open: $host"
+  echo "SSH 端口可用: $host"
   if [[ -f "$PI_SSH_KEY" ]] && ssh "${ssh_opts[@]}" -i "$PI_SSH_KEY" \
     -o IdentitiesOnly=yes -o BatchMode=yes "$target" true >/dev/null 2>&1; then
-    echo "SSH key authentication: ok"
+    echo "SSH 密钥认证: 正常"
   else
-    echo "SSH key authentication: not configured; connect may prompt for a password"
+    echo "SSH 密钥认证: 未配置；连接时可能提示输入密码"
   fi
   exit 0
 fi
