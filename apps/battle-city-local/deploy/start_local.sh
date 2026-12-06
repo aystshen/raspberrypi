@@ -11,6 +11,14 @@ if [[ -n "${BATTLE_CITY_LOCAL_DRIVER:-}" ]]; then
 fi
 
 while true; do
+  for fb in /dev/fb*; do
+    [[ -e "$fb" ]] || continue
+    fb_name="/sys/class/graphics/$(basename "$fb")/name"
+    if [[ -e "$fb_name" ]] && grep -qi "ili9486" "$fb_name"; then
+      export SDL_VIDEODRIVER=dummy
+      exec /usr/bin/python3 -m battle_city.main --framebuffer "$fb" "$@"
+    fi
+  done
   if [[ -e /dev/fb1 ]]; then
     export SDL_VIDEODRIVER=fbcon
     export SDL_FBDEV=/dev/fb1

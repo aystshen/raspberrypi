@@ -61,7 +61,8 @@ cd apps/battle-city-local
 python3 -m battle_city.main
 ```
 
-树莓派需要 `python3-pygame`。显示后端会自动选择 KMS/DRM 或 framebuffer；
+树莓派需要 `python3-pygame` 及 Mesa EGL 运行库（`libegl1`、`libegl-mesa0`、
+`libgles2`、`libgl1-mesa-dri`）。显示后端会自动选择 KMS/DRM 或 framebuffer；
 具体操作和屏幕排查见
 [apps/battle-city-local/README.md](apps/battle-city-local/README.md)。
 

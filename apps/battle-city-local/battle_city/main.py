@@ -12,6 +12,7 @@ import pygame
 
 from .audio import Audio
 from .config import TICK_RATE, WINDOW_HEIGHT, WINDOW_WIDTH
+from .framebuffer import Framebuffer, FramebufferError
 from .game import CLEAR, GAME_OVER, PAUSE, PLAY, TITLE, Game, HighScoreStore, InputSnapshot
 from .input import InputController
 from .render import Renderer
@@ -20,8 +21,11 @@ from .render import Renderer
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Battle City native 480x320 edition")
     parser.add_argument("--windowed", action="store_true", help="run in a 480x320 window")
-    parser.add_argument("--driver", choices=("kmsdrm", "fbcon", "dummy", "auto"))
+    parser.add_argument(
+        "--driver", choices=("kmsdrm", "fbcon", "dummy", "auto"), default="auto"
+    )
     parser.add_argument("--device", help="KMS device such as /dev/dri/card1")
+    parser.add_argument("--framebuffer", type=Path, help="render directly to a framebuffer")
     parser.add_argument("--stage", type=int, default=1)
     parser.add_argument("--screenshot", type=Path, help="render a frame and exit")
     parser.add_argument("--scene", choices=("title", "play", "clear", "gameover"), default="play")
@@ -31,9 +35,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def configure_sdl(args: argparse.Namespace) -> str | None:
+def resolve_framebuffer(args: argparse.Namespace) -> Path | None:
+    if args.framebuffer:
+        return args.framebuffer
+    if args.driver != "auto":
+        return None
+    for path in sorted(glob.glob("/dev/fb*")):
+        name_path = Path("/sys/class/graphics") / Path(path).name / "name"
+        try:
+            name = name_path.read_text().strip().lower()
+        except OSError:
+            continue
+        if "ili9486" in name:
+            return Path(path)
+    return None
+
+
+def configure_sdl(
+    args: argparse.Namespace, framebuffer: Path | None = None
+) -> str | None:
     driver = args.driver
     if args.screenshot:
+        driver = "dummy"
+    elif framebuffer is not None:
         driver = "dummy"
     elif driver == "auto":
         driver = None
@@ -110,11 +134,18 @@ def render_screenshot(args: argparse.Namespace) -> int:
 
 
 def run_game(args: argparse.Namespace) -> int:
-    driver = configure_sdl(args)
+    framebuffer_path = resolve_framebuffer(args)
+    driver = configure_sdl(args, framebuffer_path)
     pygame.init()
+    framebuffer = None
     try:
-        canvas, screen = make_surface(args)
-    except pygame.error as exc:
+        if framebuffer_path is not None:
+            framebuffer = Framebuffer(framebuffer_path)
+            canvas = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+            screen = None
+        else:
+            canvas, screen = make_surface(args)
+    except (pygame.error, FramebufferError) as exc:
         print(f"Display initialization failed ({driver or 'auto'}): {exc}", file=sys.stderr)
         pygame.quit()
         return 2
@@ -146,9 +177,14 @@ def run_game(args: argparse.Namespace) -> int:
         if controls.quit_requested:
             running = False
         renderer.render(game)
-        present(canvas, screen)
+        if framebuffer is not None:
+            framebuffer.present(canvas)
+        else:
+            present(canvas, screen)
 
     game.save_high_score()
+    if framebuffer is not None:
+        framebuffer.close()
     pygame.quit()
     return 0
 

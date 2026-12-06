@@ -57,7 +57,7 @@ node tools/export_levels.mjs
 两个应用都带有 `deploy/install.sh` 和 systemd unit。在树莓派上执行 `./deploy/install.sh`（或在 Mac 上通过 `TARGET_ROOT` 指定目标）；脚本会把整个 monorepo rsync 到 `/home/bob/raspberrypi`，安装 unit 并启动服务。
 
 - `battle-city` 通过 IPv6 双栈套接字在 80 端口提供网页版（`server.py --host ::`），并使用 `CAP_NET_BIND_SERVICE`。
-- `battle-city-local` 由 `deploy/start_local.sh` 启动：先等待已连接的 DRM 接口或 framebuffer，再选择 `kmsdrm`/`fbcon`。
+- `battle-city-local` 由 `deploy/start_local.sh` 启动：ILI9486 SPI 面板直接写 `/dev/fb0`，其他显示使用 `kmsdrm`/`fbcon`。
 
 ## 架构
 
@@ -86,9 +86,11 @@ Canvas 逻辑分辨率为 256x240；战场绘制在 `(24, 16)`。
 - `battle_city/config.py` — 与网页版常量对应，另含不依赖 Pygame 的敌人配置和辅助函数。两个 config 模块的数值需保持一致。
 - `battle_city/levels.py` — 读取 `data/levels.json`，把地图解析为 `bytearray` 网格，并提供地块/碰撞辅助函数。
 - `battle_city/game.py` — 纯 Python 规则与状态机。**不得 import Pygame**；测试会在没有 Pygame 的环境中导入它（`AudioLike`/`NullAudio` 协议让音频可选）。它是 `js/game.js` 的移植版本。
-- `battle_city/input.py` — 把 Pygame 按键和最多两个支持热插拔的手柄映射到与网页版相同的动作词汇和优先级语义。
+- `battle_city/input.py` — 把 Linux evdev 键盘和最多两个支持热插拔的 SDL 手柄映射到与网页版相同的动作词汇和优先级语义。
+- `battle_city/linux_input.py` — headless framebuffer 模式下的 evdev 键盘读取与热插拔。
+- `battle_city/framebuffer.py` — ILI9486 SPI 屏的 RGB565 framebuffer 直写后端。
 - `battle_city/render.py` — 所有 Pygame 绘制。208x208 的逻辑世界缩放到 312x312 绘制在 `(8, 4)`；HUD 位于 `(328, 4, 144, 312)`。
-- `battle_city/main.py` — 参数解析、SDL 驱动自动选择（`kmsdrm` → `fbcon` → dummy/等待）、固定步长循环、截图模式。
+- `battle_city/main.py` — 参数解析、显示后端选择（ILI9486 framebuffer 直写 → KMS/fbcon）、固定步长循环、截图模式。
 - `battle_city/audio.py` — 用 `pygame.mixer` 合成音效，没有音频硬件时静默禁用。
 
 ### 关卡数据流

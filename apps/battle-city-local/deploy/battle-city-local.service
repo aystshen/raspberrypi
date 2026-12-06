@@ -7,6 +7,7 @@ User=bob
 Group=bob
 WorkingDirectory=/home/bob/raspberrypi/apps/battle-city-local
 Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=+/bin/sh -c 'for f in /sys/class/graphics/fb*/blank; do [ -e "$f" ] && echo 0 > "$f"; done'
 ExecStart=/home/bob/raspberrypi/apps/battle-city-local/deploy/start_local.sh
 Restart=on-failure
 RestartSec=3

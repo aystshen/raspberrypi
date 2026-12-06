@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import pygame
+from pygame._sdl2 import controller as sdl_controller
 
 from .game import InputSnapshot
+from .linux_input import EvdevKeyboard
 
 KEY_ACTIONS = {
     pygame.K_UP: ("p1_up", "menu_up"),
@@ -28,31 +30,53 @@ KEY_ACTIONS = {
     pygame.K_F10: ("quit",),
 }
 
-JOY_FIRE_BUTTONS = {0, 1, 2, 3, 5}
-JOY_CONFIRM_BUTTONS = {0, 9}
-JOY_PAUSE_BUTTONS = {6, 7, 9}
+JOY_FIRE_BUTTONS = (
+    pygame.CONTROLLER_BUTTON_A,
+    pygame.CONTROLLER_BUTTON_B,
+    pygame.CONTROLLER_BUTTON_X,
+    pygame.CONTROLLER_BUTTON_Y,
+    pygame.CONTROLLER_BUTTON_LEFTSHOULDER,
+    pygame.CONTROLLER_BUTTON_RIGHTSHOULDER,
+)
+JOY_CONFIRM_BUTTONS = (pygame.CONTROLLER_BUTTON_A,)
+JOY_PAUSE_BUTTONS = (
+    pygame.CONTROLLER_BUTTON_START,
+    pygame.CONTROLLER_BUTTON_BACK,
+)
+JOY_DPAD_BUTTONS = {
+    "left": pygame.CONTROLLER_BUTTON_DPAD_LEFT,
+    "right": pygame.CONTROLLER_BUTTON_DPAD_RIGHT,
+    "up": pygame.CONTROLLER_BUTTON_DPAD_UP,
+    "down": pygame.CONTROLLER_BUTTON_DPAD_DOWN,
+}
 
 
 class InputController:
     def __init__(self) -> None:
-        pygame.joystick.init()
-        self.joysticks: list[pygame.joystick.Joystick] = []
+        sdl_controller.init()
+        self.controllers: list[sdl_controller.Controller] = []
         self.held_orders: dict[str, int] = {}
         self.next_order = 1
         self.quit_requested = False
-        self._joystick_count = -1
-        self._refresh_joysticks()
+        self._controller_count = -1
+        self._refresh_controllers()
+        self.keyboard = EvdevKeyboard()
 
-    def _refresh_joysticks(self) -> None:
-        count = pygame.joystick.get_count()
-        if count == self._joystick_count:
+    def _refresh_controllers(self) -> None:
+        count = sdl_controller.get_count()
+        attached = all(controller.attached for controller in self.controllers)
+        if count == self._controller_count and attached:
             return
-        self._joystick_count = count
-        self.joysticks = []
+        self._controller_count = count
+        self.controllers = []
         for index in range(count):
-            joystick = pygame.joystick.Joystick(index)
-            joystick.init()
-            self.joysticks.append(joystick)
+            try:
+                controller = sdl_controller.Controller(index)
+                controller.init()
+            except pygame.error:
+                continue
+            if controller.attached:
+                self.controllers.append(controller)
 
     def _collect_keyboard(self) -> set[str]:
         actions: set[str] = set()
@@ -60,48 +84,49 @@ class InputController:
         for key, mapped in KEY_ACTIONS.items():
             if keys[key]:
                 actions.update(mapped)
+        actions.update(self.keyboard.poll())
         return actions
 
-    def _collect_joystick(self, joystick: pygame.joystick.Joystick, player: int) -> set[str]:
+    def _collect_gamepad(self, controller: sdl_controller.Controller, player: int) -> set[str]:
         prefix = f"p{player + 1}_"
         actions: set[str] = set()
-        axes = joystick.get_numaxes()
-        if axes >= 2:
-            x_axis = joystick.get_axis(0)
-            y_axis = joystick.get_axis(1)
-            if x_axis < -0.42:
-                actions.add(prefix + "left")
-            elif x_axis > 0.42:
-                actions.add(prefix + "right")
-            if y_axis < -0.42:
-                actions.add(prefix + "up")
-                actions.add("menu_up")
-            elif y_axis > 0.42:
-                actions.add(prefix + "down")
-                actions.add("menu_down")
-        if joystick.get_numhats() > 0:
-            hat_x, hat_y = joystick.get_hat(0)
-            if hat_x < 0:
-                actions.add(prefix + "left")
-            elif hat_x > 0:
-                actions.add(prefix + "right")
-            if hat_y > 0:
-                actions.add(prefix + "up")
-                actions.add("menu_up")
-            elif hat_y < 0:
-                actions.add(prefix + "down")
-                actions.add("menu_down")
-        buttons = joystick.get_numbuttons()
+        x_axis = controller.get_axis(pygame.CONTROLLER_AXIS_LEFTX)
+        y_axis = controller.get_axis(pygame.CONTROLLER_AXIS_LEFTY)
+        if x_axis < -0.42:
+            actions.add(prefix + "left")
+        elif x_axis > 0.42:
+            actions.add(prefix + "right")
+        if y_axis < -0.42:
+            actions.add(prefix + "up")
+            actions.add("menu_up")
+        elif y_axis > 0.42:
+            actions.add(prefix + "down")
+            actions.add("menu_down")
+        for direction, button in JOY_DPAD_BUTTONS.items():
+            if controller.get_button(button):
+                actions.add(prefix + direction)
+                if direction == "up":
+                    actions.add("menu_up")
+                elif direction == "down":
+                    actions.add("menu_down")
         for button in JOY_FIRE_BUTTONS:
-            if button < buttons and joystick.get_button(button):
+            if controller.get_button(button):
+                actions.add(prefix + "fire")
+                if player == 0:
+                    actions.add("confirm")
+        for axis in (
+            pygame.CONTROLLER_AXIS_TRIGGERLEFT,
+            pygame.CONTROLLER_AXIS_TRIGGERRIGHT,
+        ):
+            if controller.get_axis(axis) > 0.5:
                 actions.add(prefix + "fire")
                 if player == 0:
                     actions.add("confirm")
         for button in JOY_CONFIRM_BUTTONS:
-            if button < buttons and joystick.get_button(button):
+            if controller.get_button(button):
                 actions.add("confirm")
         for button in JOY_PAUSE_BUTTONS:
-            if button < buttons and joystick.get_button(button):
+            if controller.get_button(button):
                 actions.add("pause")
         return actions
 
@@ -110,13 +135,13 @@ class InputController:
             if event.type == pygame.QUIT:
                 self.quit_requested = True
             elif event.type in (pygame.JOYDEVICEADDED, pygame.JOYDEVICEREMOVED):
-                self._joystick_count = -1
-        self._refresh_joysticks()
+                self._controller_count = -1
+        self._refresh_controllers()
 
         current: set[str] = self._collect_keyboard()
-        for index, joystick in enumerate(self.joysticks):
+        for index, controller in enumerate(self.controllers):
             if index < 2:
-                current.update(self._collect_joystick(joystick, index))
+                current.update(self._collect_gamepad(controller, index))
         if "quit" in current:
             self.quit_requested = True
 

@@ -24,10 +24,11 @@
 
 ## 运行
 
-树莓派需要安装 SDL2/Pygame：
+树莓派需要安装 SDL2/Pygame 以及 KMS/EGL 运行库：
 
 ```bash
-sudo apt-get install -y python3-pygame
+sudo apt-get install -y \
+  python3-pygame libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
 cd /home/bob/raspberrypi/apps/battle-city-local
 python3 -m battle_city.main
 ```
@@ -43,13 +44,25 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 
 启动脚本会自动选择：
 
-- DRM/KMS：检测到已连接的 HDMI、DSI 或 KMS 面板时使用 `kmsdrm`。
+- ILI9486 SPI 面板：检测到 `ili9486drmfb` 时直接写 `/dev/fb0`（RGB565）。
+- DRM/KMS：其他已连接的 HDMI、DSI 或 KMS 面板使用 `kmsdrm`。
 - Framebuffer：检测到 `/dev/fb1` 或 `/dev/fb0` 时使用 `fbcon`。
 - 未检测到屏幕时保持等待，不会让服务反复崩溃。
 
-如果屏幕是 40 针 SPI 屏，需要先确认具体型号并启用对应的 device-tree overlay，
-例如部分 ILI9486 480x320 屏使用厂商提供的 overlay。系统识别出 DRM 或 framebuffer
-设备后，本地版会自动接管显示。
+当前设备的屏幕为 MHS-3.5inch Display，ILI9486 控制器，SPI 接口，480x320。
+`/boot/firmware/config.txt` 使用：
+
+```ini
+dtoverlay=mhs35,drm,rotate=0,speed=24000000
+```
+
+正常状态应看到 `card*-SPI-1 connected`、模式 `480x320`、framebuffer 名称
+`ili9486drmfb`；DRM 卡编号可能随启动顺序变化。
+
+这块 SPI 屏通过 SDL KMSDRM/EGL 提交时会得到全黑平面，因此本地版对它使用
+framebuffer 直写。systemd 启动前会把 fbdev blank 清零，避免面板保持 powerdown。
+EGL/Mesa 运行库仍保留给其他 KMS 显示后端；缺少 `libegl1` 或 `libegl-mesa0`
+时 KMS 日志会报 `EGL not initialized`。
 
 常用命令：
 
@@ -67,7 +80,9 @@ cd /home/bob/raspberrypi/apps/battle-city-local
 ```
 
 服务模式下按 `F10` 会正常退出，不再自动重启；程序异常退出时 systemd 会自动拉起。
-无屏幕接入时服务保持运行，并每 30 秒记录一次等待状态。
+无屏幕接入时服务保持运行，并每 30 秒记录一次等待状态。键盘通过 Linux evdev
+读取，支持运行时热插拔；手柄使用 SDL 的语义化控制器映射，因此 A/B/X/Y、
+Start、Back 和 D-pad 不依赖设备原始按钮编号。
 
 ## 测试
 
